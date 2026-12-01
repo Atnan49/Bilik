@@ -6,11 +6,16 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#F4F3EF" />
+    <meta name="theme-color" content="#F5F3EE" />
     <meta name="apple-mobile-web-app-title" content="Bilik" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta
       name="description"
-      content="Bilik adalah photobooth 4R langsung di browser. Pilih format strip, potret lewat kamera atau unggah galeri, hias bingkai dan stiker, lalu unduh PNG 300 DPI 100% lokal."
+      content="Bilik (bilik.atnan.my.id) adalah web photobooth 4R gratis langsung di browser. Tersedia 5 layout strip, kamera langsung atau unggah galeri, 8 bingkai retro, 4 filter piksel, stiker vektor lucu, dan ekspor PNG 300 DPI 100% lokal."
+    />
+    <meta
+      name="keywords"
+      content="photobooth online, photobox browser, bilik foto, strip foto 4R, photobooth gratis, photobooth iPhone Safari, cetak 4R 300 DPI, frame photobooth, double strip 4R"
     />
     <title>Bilik: Photobooth 4R di Browser</title>
     <link rel="canonical" href="https://bilik.atnan.my.id/" />
@@ -23,7 +28,7 @@
     <meta property="og:title" content="Bilik: Photobooth 4R di Browser" />
     <meta
       property="og:description"
-      content="Pilih format strip, potret lewat kamera atau unggah galeri, hias 8 bingkai retro dan stiker lucu, lalu unduh cetak 4R 300 DPI. 100% lokal di browser."
+      content="Web photobooth 4R langsung di browser. 5 layout cetak, 8 bingkai retro, 4 filter piksel, stiker lucu, dan ekspor PNG 300 DPI 100% lokal."
     />
     <meta property="og:image" content="https://bilik.atnan.my.id/og-image.png" />
     <meta property="og:image:secure_url" content="https://bilik.atnan.my.id/og-image.png" />
@@ -40,13 +45,86 @@
     <meta name="twitter:title" content="Bilik: Photobooth 4R di Browser" />
     <meta
       name="twitter:description"
-      content="Pilih format strip, potret lewat kamera atau unggah galeri, hias 8 bingkai retro dan stiker lucu, lalu unduh cetak 4R 300 DPI. 100% lokal di browser."
+      content="Web photobooth 4R langsung di browser. 5 layout cetak, 8 bingkai retro, 4 filter piksel, stiker lucu, dan ekspor PNG 300 DPI 100% lokal."
     />
     <meta name="twitter:image" content="https://bilik.atnan.my.id/og-image.png" />
     <meta
       name="twitter:image:alt"
       content="Pratinjau Bilik Photobooth 4R dengan strip foto Box Polka dan Roll Film 35mm"
     />
+
+    <!-- SEO & GEO Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://bilik.atnan.my.id/#website",
+            "url": "https://bilik.atnan.my.id/",
+            "name": "Bilik",
+            "alternateName": ["Bilik Foto", "Bilik Photobooth 4R"],
+            "inLanguage": "id-ID",
+            "description": "Aplikasi web photobooth 4R gratis 100% lokal di browser dengan ekspor PNG 300 DPI."
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://bilik.atnan.my.id/#app",
+            "name": "Bilik",
+            "url": "https://bilik.atnan.my.id/",
+            "image": "https://bilik.atnan.my.id/og-image.png",
+            "applicationCategory": "PhotographyApplication",
+            "operatingSystem": "iOS Safari, Android, macOS, Windows, Web Browser",
+            "browserRequirements": "Requires HTML5 Canvas and JavaScript",
+            "inLanguage": "id-ID",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "IDR"
+            },
+            "featureList": [
+              "5 format cetak 300 DPI: Double Strip 4R (8 foto), Double Strip 4 Kembar, Single Strip 4-Cut, Single Strip 3-Cut, dan Grid 2x2 Kartu 4R",
+              "Kamera langsung dengan timer, mirror WYSIWYG, dan screen flash serta unggah foto galeri",
+              "8 bingkai prosedural Canvas 2D: Box Polka, Marun Polka, Roll Film 35mm, Catur Retro, Garis Studio, Kartu Pos, Zine Editorial, dan Minimalis Galeri",
+              "4 filter foto piksel (ImageData): Original, Flash Photobox, Film Hangat, dan Hitam Putih",
+              "12 stiker vektor dan emoji kustom dengan geser sentuh, ukuran, putar, warna, dan cermin strip kembar",
+              "100% pemrosesan lokal di browser tanpa unggah foto ke server"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://bilik.atnan.my.id/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Apakah Bilik menyimpan atau mengunggah foto pengguna ke server?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Tidak. Seluruh pemotretan kamera, unggahan galeri, filter piksel, stiker, dan ekspor PNG 300 DPI di Bilik berjalan 100% lokal di memori browser perangkat pengguna."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Apakah Bilik bisa digunakan di iPhone Safari?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Ya. Bilik mendukung pemutaran kamera inline iOS Safari, filter piksel konsisten di Apple WebKit, serta Web Share API untuk menyimpan hasil PNG 300 DPI langsung ke aplikasi Photos iPhone."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Berapa resolusi hasil cetak foto dari Bilik?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Bilik mengekspor PNG 300 DPI siap cetak pada ukuran 1200 x 1800 piksel untuk kertas 4R (10 x 15 cm) dan 600 x 1800 piksel untuk format strip tunggal."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
 
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

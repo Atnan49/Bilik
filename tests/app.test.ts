@@ -43,20 +43,26 @@ describe('BilikApp 3-step integration', () => {
     app.mount();
 
     expect(root.querySelector('[data-landing-hero]')).not.toBeNull();
+    expect(root.querySelector('[data-kinetic-bilik]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-landing-spread-item]')).toHaveLength(5);
+
     const templatePills = root.querySelectorAll<HTMLButtonElement>('[data-landing-template]');
     expect(templatePills).toHaveLength(8);
+    expect(root.querySelectorAll<HTMLButtonElement>('[data-landing-layout]')).toHaveLength(3);
 
-    // Selecting Roll Film 35mm on the landing gallery and clicking "Pakai Bingkai Ini" pre-selects it into Step 1.
+    // Selecting Grid 2x2 + Roll Film 35mm on the landing Atelier and clicking "Pakai Bingkai Ini" carries both into Step 1.
+    root.querySelector<HTMLButtonElement>('[data-landing-layout="grid-2x2"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-landing-template="film-35mm"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="use-landing-template"]')?.click();
 
     expect(app.getState().step).toBe('layout');
     expect(app.getState().templateId).toBe('film-35mm');
+    expect(app.getState().layoutId).toBe('grid-2x2');
 
     const cards = root.querySelectorAll<HTMLButtonElement>('[data-layout-id]');
     expect(cards).toHaveLength(5);
 
-    const active = root.querySelector<HTMLButtonElement>('[data-layout-id="double-8"]');
+    const active = root.querySelector<HTMLButtonElement>('[data-layout-id="grid-2x2"]');
     expect(active?.getAttribute('aria-pressed')).toBe('true');
 
     const single3 = root.querySelector<HTMLButtonElement>('[data-layout-id="single-3"]');
