@@ -49,7 +49,7 @@ export function createInitialState(): AppState {
     stickers: [],
     selectedStickerId: null,
     stickerColor: STICKER_COLORS[0]!.hex,
-    mirrorStickersOnTwin: false,
+    mirrorStickersOnTwin: true,
   };
 }
 
@@ -102,7 +102,7 @@ export function selectLayout(
       layoutId,
       slots: nextSlots,
       activeSlotIndex,
-      mirrorStickersOnTwin: target.duplicateHalf ? state.mirrorStickersOnTwin : false,
+      mirrorStickersOnTwin: state.mirrorStickersOnTwin,
     },
     removedSlots,
   };
