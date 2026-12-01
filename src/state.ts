@@ -32,7 +32,7 @@ function clampRotation(deg: number): number {
 export function createInitialState(): AppState {
   const layout = getLayout('double-8');
   return {
-    step: 'layout',
+    step: 'landing',
     layoutId: layout.id,
     captureMode: 'camera',
     editorTab: 'frame',

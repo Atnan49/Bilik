@@ -32,7 +32,7 @@ export type StickerKind =
   | 'stamp-bestie'
   | 'custom-text';
 
-export type StepId = 'layout' | 'capture' | 'editor';
+export type StepId = 'landing' | 'layout' | 'capture' | 'editor';
 export type CaptureMode = 'camera' | 'upload';
 export type EditorTab = 'frame' | 'filter' | 'sticker';
 export type CameraTimerSeconds = 0 | 3 | 5;

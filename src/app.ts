@@ -125,6 +125,8 @@ export class BilikApp {
   private isExporting = false;
 
   private rafRenderId: number | null = null;
+  private revealObserver: IntersectionObserver | null = null;
+  private landingTemplateId: TemplateId = 'box-polka';
   private demoCache = new Map<string, HTMLCanvasElement>();
   private filterThumbCache: { photoId: string; thumbs: Record<FilterId, string> } | null = null;
   private basePrintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
@@ -176,6 +178,7 @@ export class BilikApp {
   destroy(): void {
     this.cancelRunningSession();
     this.stopCamera();
+    this.disconnectRevealObserver();
     if (this.rafRenderId !== null) {
       cancelAnimationFrame(this.rafRenderId);
       this.rafRenderId = null;
@@ -248,6 +251,10 @@ export class BilikApp {
     };
 
     this.renderCurrentStep();
+
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
 
     if (step === 'capture' && this.state.captureMode === 'camera') {
       void this.startCameraForCurrentView();
@@ -328,11 +335,21 @@ export class BilikApp {
     this.showToast('Sesi baru dimulai. Semua foto sebelumnya sudah dihapus.');
   }
 
+  private disconnectRevealObserver(): void {
+    if (this.revealObserver) {
+      this.revealObserver.disconnect();
+      this.revealObserver = null;
+    }
+  }
+
   private renderCurrentStep(): void {
+    this.disconnectRevealObserver();
     const isCamera = this.state.step === 'capture';
     this.setThemeMeta(isCamera);
 
-    if (this.state.step === 'layout') {
+    if (this.state.step === 'landing') {
+      this.renderLanding();
+    } else if (this.state.step === 'layout') {
       this.renderStep1();
     } else if (this.state.step === 'capture') {
       this.renderStep2();
@@ -362,6 +379,367 @@ export class BilikApp {
     return `<div class="toast-banner" role="status" aria-live="polite" data-toast ${
       this.toastText ? '' : 'hidden'
     }>${escapeHtml(this.toastText)}</div>`;
+  }
+
+  // ==================== LANDING PAGE ====================
+
+  private cloneDemoCanvas(
+    layoutId: LayoutId,
+    templateId: TemplateId,
+    scale: number,
+    className?: string,
+  ): HTMLCanvasElement {
+    const source = this.getDemoCanvas(layoutId, templateId, scale);
+    const clone = document.createElement('canvas');
+    clone.width = source.width;
+    clone.height = source.height;
+    clone.getContext('2d')?.drawImage(source, 0, 0);
+    if (className) clone.className = className;
+    return clone;
+  }
+
+  private updateLandingTemplatePreview(): void {
+    const tpl = getTemplate(this.landingTemplateId);
+    const stage = this.root.querySelector<HTMLElement>('[data-landing-preview-stage]');
+    if (stage) {
+      stage.innerHTML = '';
+      const canvas = this.cloneDemoCanvas(
+        'double-8',
+        this.landingTemplateId,
+        0.34,
+        'landing-showcase-canvas',
+      );
+      stage.appendChild(canvas);
+    }
+    const nameEl = this.root.querySelector<HTMLElement>('[data-landing-tpl-name]');
+    if (nameEl) nameEl.textContent = tpl.name;
+    const subEl = this.root.querySelector<HTMLElement>('[data-landing-tpl-sub]');
+    if (subEl) subEl.textContent = tpl.subtitle;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-landing-template]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.landingTemplate === this.landingTemplateId));
+    });
+  }
+
+  private setupLandingRevealMotion(): void {
+    const targets = Array.from(this.root.querySelectorAll<HTMLElement>('[data-reveal]'));
+    if (targets.length === 0) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
+      targets.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    this.revealObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            this.revealObserver?.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.14, rootMargin: '0px 0px -32px 0px' },
+    );
+
+    targets.forEach((el) => this.revealObserver?.observe(el));
+
+    // Gentle damped pointer parallax on the desktop hero strip fan.
+    const fanStage = this.root.querySelector<HTMLElement>('[data-landing-fan-stage]');
+    const finePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches;
+
+    if (fanStage && finePointer) {
+      let tiltRaf: number | null = null;
+      fanStage.addEventListener('pointermove', (e) => {
+        const rect = fanStage.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ny = (e.clientY - rect.top) / rect.height - 0.5;
+        if (tiltRaf !== null) cancelAnimationFrame(tiltRaf);
+        tiltRaf = requestAnimationFrame(() => {
+          tiltRaf = null;
+          fanStage.style.setProperty('--fan-px', `${(nx * 14).toFixed(2)}px`);
+          fanStage.style.setProperty('--fan-py', `${(ny * 10).toFixed(2)}px`);
+        });
+      });
+      fanStage.addEventListener('pointerleave', () => {
+        fanStage.style.setProperty('--fan-px', '0px');
+        fanStage.style.setProperty('--fan-py', '0px');
+      });
+    }
+  }
+
+  private renderLanding(): void {
+    const activeTpl = getTemplate(this.landingTemplateId);
+
+    this.root.innerHTML = `
+      <div class="bilik-shell bilik-shell--light bilik-view-enter">
+        <div class="landing-container">
+          <header class="topbar landing-topbar">
+            <div class="topbar-left">
+              <span class="brand-wordmark">Bilik</span>
+              <span class="brand-domain">bilik.atnan.my.id</span>
+            </div>
+
+            <nav class="landing-nav" aria-label="Navigasi beranda">
+              <a class="landing-nav-link" href="#cara-kerja">Cara Kerja</a>
+              <a class="landing-nav-link" href="#galeri-bingkai">8 Bingkai</a>
+              <a class="landing-nav-link" href="#privasi">Privasi</a>
+            </nav>
+
+            <div class="topbar-right">
+              <button type="button" class="btn btn-primary landing-nav-cta" data-action="start-studio">
+                Mulai Foto
+              </button>
+            </div>
+          </header>
+
+          <main class="landing-main">
+            <section class="landing-hero" data-landing-hero aria-label="Pengenalan Bilik Photobooth">
+              <div class="landing-hero-copy">
+                <span class="landing-eyebrow landing-fade-up" style="--delay: 0ms;">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                  </svg>
+                  100% Lokal di Browser / Cetak 4R 300 DPI
+                </span>
+
+                <h1 class="landing-h1 landing-fade-up" style="--delay: 70ms;">
+                  Strip fotobooth 4R,<br />langsung di browser.
+                </h1>
+
+                <p class="landing-lead landing-fade-up" style="--delay: 140ms;">
+                  Potret langsung lewat kamera atau unggah dari galeri, pilih 8 bingkai retro dan stiker lucu, lalu simpan hasil 300 DPI tanpa foto keluar dari perangkatmu.
+                </p>
+
+                <div class="landing-cta-row landing-fade-up" style="--delay: 210ms;">
+                  <button type="button" class="btn btn-primary btn-lg" data-action="start-studio">
+                    Mulai Photobooth
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-lg" data-action="start-upload">
+                    Unggah dari Galeri
+                  </button>
+                </div>
+
+                <p class="landing-spec-line landing-fade-up" style="--delay: 270ms;">
+                  5 format strip / 8 bingkai / 4 filter piksel / 12 stiker vektor &amp; emoji
+                </p>
+              </div>
+
+              <div class="landing-hero-stage" data-landing-fan-stage aria-hidden="true">
+                <div class="landing-fan-group" data-landing-fan></div>
+                <span class="landing-stage-tag">4R / 1200 x 1800 px / PNG</span>
+              </div>
+            </section>
+
+            <section id="cara-kerja" class="landing-section" aria-labelledby="heading-cara-kerja">
+              <div class="landing-section-head reveal-item" data-reveal>
+                <span class="landing-kicker">Tiga Langkah</span>
+                <h2 id="heading-cara-kerja" class="landing-h2">
+                  Dari pose pertama sampai siap cetak dalam semenit.
+                </h2>
+              </div>
+
+              <div class="landing-steps-grid">
+                <article class="landing-step-card reveal-item" data-reveal style="--reveal-delay: 0ms;">
+                  <span class="landing-step-num">01</span>
+                  <h3 class="landing-card-h3">Pilih Format Strip</h3>
+                  <p class="landing-card-p">
+                    Tersedia Double Strip 4R (8 foto), 4 Kembar siap potong dua, Single 4-Cut, Single 3-Cut, dan Grid 2x2 Kartu Pos.
+                  </p>
+                </article>
+                <article class="landing-step-card reveal-item" data-reveal style="--reveal-delay: 80ms;">
+                  <span class="landing-step-num">02</span>
+                  <h3 class="landing-card-h3">Potret atau Unggah</h3>
+                  <p class="landing-card-p">
+                    Gunakan kamera langsung dengan timer, mirror WYSIWYG, dan screen flash, atau campur foto dari galeri HP dengan bebas.
+                  </p>
+                </article>
+                <article class="landing-step-card reveal-item" data-reveal style="--reveal-delay: 160ms;">
+                  <span class="landing-step-num">03</span>
+                  <h3 class="landing-card-h3">Hias &amp; Unduh 300 DPI</h3>
+                  <p class="landing-card-p">
+                    Ganti 8 template bingkai, 4 filter piksel, judul pita, tanggal, serta tempel stiker lucu lalu simpan atau bagikan ke Galeri.
+                  </p>
+                </article>
+              </div>
+            </section>
+
+            <section id="galeri-bingkai" class="landing-section" aria-labelledby="heading-galeri-bingkai">
+              <div class="landing-section-head reveal-item" data-reveal>
+                <span class="landing-kicker">Galeri Bingkai</span>
+                <h2 id="heading-galeri-bingkai" class="landing-h2">
+                  Delapan karakter bingkai, langsung dicoba di sini.
+                </h2>
+              </div>
+
+              <div class="landing-gallery-card reveal-item" data-reveal>
+                <div class="landing-gallery-preview">
+                  <div class="landing-gallery-stage" data-landing-preview-stage aria-hidden="true"></div>
+                  <div class="landing-gallery-meta">
+                    <div>
+                      <p class="landing-gallery-tpl-name" data-landing-tpl-name>${escapeHtml(activeTpl.name)}</p>
+                      <p class="landing-gallery-tpl-sub" data-landing-tpl-sub>${escapeHtml(activeTpl.subtitle)}</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" data-action="use-landing-template">
+                      Pakai Bingkai Ini
+                    </button>
+                  </div>
+                </div>
+
+                <div class="landing-gallery-picker">
+                  <p class="landing-picker-label">Pilih salah satu tema untuk melihat pratinjau langsung:</p>
+                  <div class="landing-template-grid">
+                    ${TEMPLATES.map(
+                      (tpl) => `
+                        <button
+                          type="button"
+                          class="template-card"
+                          data-landing-template="${tpl.id}"
+                          aria-pressed="${tpl.id === this.landingTemplateId}"
+                        >
+                          <span
+                            class="template-swatch"
+                            style="--sw-a: ${tpl.swatchPrimary}; --sw-b: ${tpl.swatchSecondary};"
+                            aria-hidden="true"
+                          ></span>
+                          <span class="template-card-text">
+                            <span class="template-card-name">${escapeHtml(tpl.name)}</span>
+                            <span class="template-card-sub">${escapeHtml(tpl.subtitle)}</span>
+                          </span>
+                        </button>
+                      `,
+                    ).join('')}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section id="privasi" class="landing-section" aria-labelledby="heading-privasi">
+              <div class="landing-section-head reveal-item" data-reveal>
+                <span class="landing-kicker">Dirancang Rapi</span>
+                <h2 id="heading-privasi" class="landing-h2">
+                  Cepat, ringan, dan menjaga privasi setiap jepretan.
+                </h2>
+              </div>
+
+              <div class="landing-pillars-grid">
+                <article class="landing-pillar-card reveal-item" data-reveal style="--reveal-delay: 0ms;">
+                  <h3 class="landing-card-h3">100% Lokal di Perangkat</h3>
+                  <p class="landing-card-p">
+                    Tidak perlu login dan tidak ada server penyimpanan. Semua kamera, filter, dan ekspor berjalan murni di memori browser.
+                  </p>
+                </article>
+                <article class="landing-pillar-card reveal-item" data-reveal style="--reveal-delay: 80ms;">
+                  <h3 class="landing-card-h3">Kualitas Cetak 4R Asli</h3>
+                  <p class="landing-card-p">
+                    Komposisi Canvas 2D mengekspor PNG tajam 1200 x 1800 px (300 DPI) dengan rasio presisi dan garis bantu potong di tengah.
+                  </p>
+                </article>
+                <article class="landing-pillar-card reveal-item" data-reveal style="--reveal-delay: 160ms;">
+                  <h3 class="landing-card-h3">Siap iPhone Safari &amp; Desktop</h3>
+                  <p class="landing-card-p">
+                    Kamera inline tanpa layar penuh paksa, filter piksel konsisten di Apple WebKit, dan simpan ke Photos lewat Share Sheet.
+                  </p>
+                </article>
+              </div>
+            </section>
+
+            <section class="landing-closing-cta reveal-item" data-reveal aria-label="Mulai sesi photobooth">
+              <div class="landing-closing-copy">
+                <h2 class="landing-closing-h2">Siap ambil pose pertamamu?</h2>
+                <p class="landing-closing-p">
+                  Buka bilik kamera sekarang atau pilih foto favorit dari galeri untuk langsung dibingkai.
+                </p>
+              </div>
+              <div class="landing-closing-btns">
+                <button type="button" class="btn btn-primary btn-lg" data-action="start-studio">
+                  Buka Photobooth
+                </button>
+                <button type="button" class="btn btn-dark btn-lg" data-action="start-upload">
+                  Unggah Foto
+                </button>
+              </div>
+            </section>
+          </main>
+
+          <footer class="landing-footer">
+            <div class="landing-footer-left">
+              <span class="brand-wordmark landing-footer-brand">Bilik</span>
+              <span class="landing-footer-meta">bilik.atnan.my.id</span>
+            </div>
+            <div class="landing-footer-right">
+              <a
+                class="landing-footer-link"
+                href="https://github.com/Atnan49/Bilik"
+                target="_blank"
+                rel="noopener noreferrer"
+              >GitHub</a>
+              <span class="landing-footer-meta">Lisensi MIT</span>
+            </div>
+          </footer>
+        </div>
+        ${this.renderToastHtml()}
+      </div>
+    `;
+
+    // Mount fanned 3-strip procedural showcase on hero stage.
+    const fanHost = this.root.querySelector<HTMLElement>('[data-landing-fan]');
+    if (fanHost) {
+      fanHost.append(
+        this.cloneDemoCanvas('single-4', 'film-35mm', 0.23, 'landing-fan-strip landing-fan-strip--left'),
+        this.cloneDemoCanvas('single-3', 'marun-polka', 0.23, 'landing-fan-strip landing-fan-strip--right'),
+        this.cloneDemoCanvas('double-8', 'box-polka', 0.25, 'landing-fan-strip landing-fan-strip--center'),
+      );
+    }
+
+    this.updateLandingTemplatePreview();
+    this.setupLandingRevealMotion();
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-action="start-studio"]')
+      .forEach((btn) => btn.addEventListener('click', () => this.goToStep('layout')));
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-action="start-upload"]')
+      .forEach((btn) => btn.addEventListener('click', () => this.goToStep('capture', 'upload')));
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>('[data-landing-template]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.landingTemplate as TemplateId | undefined;
+          if (!id || id === this.landingTemplateId) return;
+          this.landingTemplateId = id;
+          this.updateLandingTemplatePreview();
+        });
+      });
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="use-landing-template"]')
+      ?.addEventListener('click', () => {
+        this.state = { ...this.state, templateId: this.landingTemplateId };
+        this.basePrintCache = null;
+        this.goToStep('layout');
+      });
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (this.state.step === 'landing') {
+          this.demoCache.clear();
+          this.updateLandingTemplatePreview();
+        }
+      });
+    }
   }
 
   // ==================== STEP 1: PILIH LAYOUT ====================
@@ -399,11 +777,13 @@ export class BilikApp {
     }).join('');
 
     this.root.innerHTML = `
-      <div class="bilik-shell bilik-shell--light">
+      <div class="bilik-shell bilik-shell--light bilik-view-enter">
         <div class="bilik-container">
           <header class="topbar">
             <div class="topbar-left">
-              <span class="brand-wordmark">Bilik</span>
+              <button type="button" class="brand-home-btn" data-action="go-landing" aria-label="Kembali ke beranda Bilik">
+                <span class="brand-wordmark">Bilik</span>
+              </button>
               <span class="brand-domain">bilik.atnan.my.id</span>
             </div>
             ${this.renderStepperHtml()}
@@ -538,7 +918,7 @@ export class BilikApp {
     const isCameraMode = this.state.captureMode === 'camera';
 
     this.root.innerHTML = `
-      <div class="bilik-shell bilik-shell--dark">
+      <div class="bilik-shell bilik-shell--dark bilik-view-enter">
         <div class="bilik-container">
           <header class="topbar">
             <div class="topbar-left">
@@ -1433,7 +1813,7 @@ export class BilikApp {
     const stickerCount = this.state.stickers.length;
 
     this.root.innerHTML = `
-      <div class="bilik-shell bilik-shell--light">
+      <div class="bilik-shell bilik-shell--light bilik-view-enter">
         <div class="bilik-container">
           <header class="topbar">
             <div class="topbar-left">
@@ -1443,7 +1823,9 @@ export class BilikApp {
             </div>
             ${this.renderStepperHtml()}
             <div class="topbar-right">
-              <span class="brand-wordmark">Bilik</span>
+              <button type="button" class="brand-home-btn" data-action="go-landing" aria-label="Kembali ke beranda Bilik">
+                <span class="brand-wordmark">Bilik</span>
+              </button>
             </div>
           </header>
 
@@ -2209,6 +2591,10 @@ export class BilikApp {
         if (!target || target === this.state.step) return;
         this.goToStep(target);
       });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-action="go-landing"]').forEach((btn) => {
+      btn.addEventListener('click', () => this.goToStep('landing'));
     });
   }
 

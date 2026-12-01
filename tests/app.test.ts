@@ -22,6 +22,7 @@ describe('BilikApp 3-step integration', () => {
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     document.body.innerHTML = '';
     document.body.className = '';
     root = document.createElement('div');
@@ -35,11 +36,22 @@ describe('BilikApp 3-step integration', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Step 1 with all 5 layout cards and updates CTA when switching layout', () => {
+  it('renders the landing page first, previews all 8 templates, and transitions cleanly into Step 1', () => {
     app = new BilikApp(root, {
       decodeFile: async (f) => makeMockDecodedImage(f.name),
     });
     app.mount();
+
+    expect(root.querySelector('[data-landing-hero]')).not.toBeNull();
+    const templatePills = root.querySelectorAll<HTMLButtonElement>('[data-landing-template]');
+    expect(templatePills).toHaveLength(8);
+
+    // Selecting Roll Film 35mm on the landing gallery and clicking "Pakai Bingkai Ini" pre-selects it into Step 1.
+    root.querySelector<HTMLButtonElement>('[data-landing-template="film-35mm"]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-action="use-landing-template"]')?.click();
+
+    expect(app.getState().step).toBe('layout');
+    expect(app.getState().templateId).toBe('film-35mm');
 
     const cards = root.querySelectorAll<HTMLButtonElement>('[data-layout-id]');
     expect(cards).toHaveLength(5);
@@ -56,6 +68,10 @@ describe('BilikApp 3-step integration', () => {
     expect(document.activeElement).toBe(updatedSingle3);
     const mobileCta = root.querySelector<HTMLButtonElement>('[data-action="open-camera-mobile"]');
     expect(mobileCta?.textContent).toContain('3 Foto');
+
+    // Brand button returns cleanly to landing page.
+    root.querySelector<HTMLButtonElement>('[data-action="go-landing"]')?.click();
+    expect(app.getState().step).toBe('landing');
   });
 
   it('enters Step 2 Upload mode, handles valid + invalid + excess files, preserves photos on back, and opens Step 3', async () => {
@@ -64,7 +80,8 @@ describe('BilikApp 3-step integration', () => {
     });
     app.mount();
 
-    // Pick 3-slot layout and go directly to Upload mode.
+    // Enter studio from landing page, pick 3-slot layout, and go to Upload mode.
+    root.querySelector<HTMLButtonElement>('[data-action="start-studio"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-layout-id="single-3"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="open-upload"]')?.click();
 
@@ -106,7 +123,8 @@ describe('BilikApp 3-step integration', () => {
     });
     app.mount();
 
-    // Pick double-4-twin so we also test twin mirror switch default ON.
+    // Enter studio and pick double-4-twin so we also test twin mirror switch default ON.
+    root.querySelector<HTMLButtonElement>('[data-action="start-studio"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-layout-id="double-4-twin"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="open-upload"]')?.click();
 
@@ -166,6 +184,7 @@ describe('BilikApp 3-step integration', () => {
     });
     app.mount();
 
+    root.querySelector<HTMLButtonElement>('[data-action="start-studio"]')?.click();
     root.querySelector<HTMLButtonElement>('[data-action="open-camera"]')?.click();
     await Promise.resolve();
     await Promise.resolve();
