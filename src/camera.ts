@@ -50,11 +50,11 @@ function mapMediaError(err: unknown): CameraError {
 }
 
 function waitForVideoMetadata(videoEl: HTMLVideoElement): Promise<void> {
-  if (videoEl.readyState >= 1 && videoEl.videoWidth > 0) {
+  if (videoEl.readyState >= 1) {
     return Promise.resolve();
   }
   return new Promise((resolve, reject) => {
-    const onLoaded = () => {
+    const onReady = () => {
       cleanup();
       resolve();
     };
@@ -62,11 +62,20 @@ function waitForVideoMetadata(videoEl: HTMLVideoElement): Promise<void> {
       cleanup();
       reject(new Error('Video stream error'));
     };
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve();
+    }, 3000);
     const cleanup = () => {
-      videoEl.removeEventListener('loadedmetadata', onLoaded);
+      window.clearTimeout(timer);
+      videoEl.removeEventListener('loadedmetadata', onReady);
+      videoEl.removeEventListener('loadeddata', onReady);
+      videoEl.removeEventListener('canplay', onReady);
       videoEl.removeEventListener('error', onError);
     };
-    videoEl.addEventListener('loadedmetadata', onLoaded, { once: true });
+    videoEl.addEventListener('loadedmetadata', onReady, { once: true });
+    videoEl.addEventListener('loadeddata', onReady, { once: true });
+    videoEl.addEventListener('canplay', onReady, { once: true });
     videoEl.addEventListener('error', onError, { once: true });
   });
 }
@@ -131,9 +140,17 @@ export class CameraController {
 
     try {
       await waitForVideoMetadata(videoEl);
+      if (this.stream !== stream) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       await videoEl.play();
     } catch (err) {
-      this.stop(videoEl);
+      if (this.stream === stream) {
+        this.stop(videoEl);
+      } else {
+        for (const track of stream.getTracks()) track.stop();
+      }
       throw mapMediaError(err);
     }
   }
