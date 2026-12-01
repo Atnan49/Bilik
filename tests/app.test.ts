@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BilikApp } from '../src/app';
+import type { CameraController } from '../src/camera';
 import type { DecodedImage } from '../src/types';
 
 function makeMockDecodedImage(label: string): DecodedImage {
@@ -147,5 +148,35 @@ describe('BilikApp 3-step integration', () => {
     // Clear all stickers.
     root.querySelector<HTMLButtonElement>('[data-action="clear-stickers"]')?.click();
     expect(app.getState().stickers).toHaveLength(0);
+  });
+
+  it('hides camera loading overlay, countdown ring, and empty slot bar once camera stream is ready', async () => {
+    const mockCamera = {
+      isActive: vi.fn(() => true),
+      start: vi.fn(async () => {}),
+      stop: vi.fn(),
+      captureFrame: vi.fn(),
+      playShutterSound: vi.fn(),
+    } as unknown as CameraController;
+
+    app = new BilikApp(root, {
+      camera: mockCamera,
+      decodeFile: async (f) => makeMockDecodedImage(f.name),
+    });
+    app.mount();
+
+    root.querySelector<HTMLButtonElement>('[data-action="open-camera"]')?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const overlay = root.querySelector<HTMLElement>('[data-camera-overlay]');
+    const countdown = root.querySelector<HTMLElement>('[data-countdown-ring]');
+    const slotActions = root.querySelector<HTMLElement>('[data-slot-actions]');
+    const shutter = root.querySelector<HTMLButtonElement>('[data-action="shutter-auto"]');
+
+    expect(overlay?.hidden).toBe(true);
+    expect(countdown?.hidden).toBe(true);
+    expect(slotActions?.hidden).toBe(true);
+    expect(shutter?.disabled).toBe(false);
   });
 });
