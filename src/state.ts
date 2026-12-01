@@ -178,7 +178,7 @@ export function addSticker(
   const baseX = layout.duplicateHalf
     ? 0.25 + ((idx % 3) - 1) * 0.06
     : 0.5 + ((idx % 5) - 2) * 0.06;
-  const baseY = 0.48 + (Math.floor(idx / 5) % 3) * 0.07;
+  const baseY = 0.24 + (idx % 3) * 0.07;
 
   const item: StickerItem = {
     id: nextStickerId(),

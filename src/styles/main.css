@@ -88,6 +88,10 @@ body.theme-camera :focus-visible {
   outline-color: var(--cam-amber);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
