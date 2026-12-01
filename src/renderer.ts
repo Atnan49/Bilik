@@ -1,0 +1,278 @@
+import { applyPixelFilter, getFilterVignetteAlpha } from './filters';
+import { computeCoverCrop, getLayout } from './layouts';
+import { drawStickers } from './stickers';
+import { drawTemplateBackground, drawTemplateOverlay, getTemplate } from './templates';
+import type { FilterId, LayoutId, PhotoSlot, StickerItem, TemplateId } from './types';
+
+export interface RenderStripOptions {
+  readonly layoutId: LayoutId;
+  readonly templateId: TemplateId;
+  readonly filterId: FilterId;
+  readonly slots: readonly (PhotoSlot | null)[];
+  readonly title: string;
+  readonly dateText: string | null;
+  readonly stickers?: readonly StickerItem[];
+  readonly selectedStickerId?: string | null;
+  readonly mirrorStickersOnTwin?: boolean;
+  readonly includeSelection?: boolean;
+}
+
+function drawSlotPhoto(
+  ctx: CanvasRenderingContext2D,
+  slotPhoto: PhotoSlot,
+  dstX: number,
+  dstY: number,
+  dstW: number,
+  dstH: number,
+  filterId: FilterId,
+): void {
+  const { source, width, height } = slotPhoto.image;
+  const crop = computeCoverCrop(width, height, dstW, dstH);
+
+  if (filterId === 'original') {
+    ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, dstX, dstY, dstW, dstH);
+    return;
+  }
+
+  const scratch = document.createElement('canvas');
+  scratch.width = dstW;
+  scratch.height = dstH;
+  const sctx = scratch.getContext('2d', { willReadFrequently: true });
+  if (!sctx) {
+    ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, dstX, dstY, dstW, dstH);
+    return;
+  }
+
+  sctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, dstW, dstH);
+  const imgData = sctx.getImageData(0, 0, dstW, dstH);
+  applyPixelFilter(imgData.data, filterId);
+  sctx.putImageData(imgData, 0, 0);
+
+  const vignetteAlpha = getFilterVignetteAlpha(filterId);
+  if (vignetteAlpha > 0) {
+    const cx = dstW / 2;
+    const cy = dstH / 2;
+    const outerR = Math.hypot(cx, cy);
+    const grad = sctx.createRadialGradient(cx, cy, outerR * 0.45, cx, cy, outerR);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(1, `rgba(18, 10, 8, ${vignetteAlpha})`);
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, dstW, dstH);
+  }
+
+  ctx.drawImage(scratch, dstX, dstY, dstW, dstH);
+}
+
+function drawEmptySlotPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  label: string,
+): void {
+  ctx.save();
+  ctx.fillStyle = '#25211E';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#9C948C';
+  ctx.font = '600 28px "Inter", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + w / 2, y + h / 2);
+  ctx.restore();
+}
+
+export function renderBaseStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: Omit<
+    RenderStripOptions,
+    'stickers' | 'selectedStickerId' | 'mirrorStickersOnTwin' | 'includeSelection'
+  >,
+): void {
+  const layout = getLayout(options.layoutId);
+  const template = getTemplate(options.templateId);
+
+  if (canvas.width !== layout.canvasWidth) canvas.width = layout.canvasWidth;
+  if (canvas.height !== layout.canvasHeight) canvas.height = layout.canvasHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  drawTemplateBackground(ctx, layout, template);
+
+  for (const slot of layout.slots) {
+    const photo = options.slots[slot.sourceIndex] ?? null;
+    if (photo) {
+      drawSlotPhoto(ctx, photo, slot.x, slot.y, slot.width, slot.height, options.filterId);
+    } else {
+      drawEmptySlotPlaceholder(
+        ctx,
+        slot.x,
+        slot.y,
+        slot.width,
+        slot.height,
+        `Slot ${slot.sourceIndex + 1}`,
+      );
+    }
+  }
+
+  drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+}
+
+export function renderStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: RenderStripOptions,
+  preRenderedBase?: HTMLCanvasElement | null,
+): void {
+  const layout = getLayout(options.layoutId);
+
+  if (canvas.width !== layout.canvasWidth) canvas.width = layout.canvasWidth;
+  if (canvas.height !== layout.canvasHeight) canvas.height = layout.canvasHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  if (
+    preRenderedBase &&
+    preRenderedBase.width === layout.canvasWidth &&
+    preRenderedBase.height === layout.canvasHeight
+  ) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(preRenderedBase, 0, 0);
+  } else {
+    renderBaseStripToCanvas(canvas, options);
+  }
+
+  if (options.stickers && options.stickers.length > 0) {
+    drawStickers(ctx, options.stickers, layout, {
+      mirrorTwin: options.mirrorStickersOnTwin ?? false,
+      selectedId: options.selectedStickerId ?? null,
+      includeSelection: options.includeSelection ?? false,
+    });
+  }
+}
+
+export function renderFilterThumbnail(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  filterId: FilterId,
+  width = 160,
+  height = 120,
+): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return '';
+
+  const crop = computeCoverCrop(srcW, srcH, width, height);
+  ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
+
+  if (filterId !== 'original') {
+    const imgData = ctx.getImageData(0, 0, width, height);
+    applyPixelFilter(imgData.data, filterId);
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+// Procedural warm-curtain demo poses for Step 1 previews so no private photos ship in the repo.
+function createDemoPoseCanvas(seed: number): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 240;
+  c.height = 180;
+  const ctx = c.getContext('2d');
+  if (!ctx) return c;
+
+  // Classic red velvet photobox curtain backdrop.
+  const bg = ctx.createLinearGradient(0, 0, 240, 0);
+  const hues = ['#7B1622', '#A61E2E', '#6E131D', '#B62638', '#781420'];
+  bg.addColorStop(0, hues[0]!);
+  bg.addColorStop(0.28, hues[1]!);
+  bg.addColorStop(0.55, hues[2]!);
+  bg.addColorStop(0.8, hues[3]!);
+  bg.addColorStop(1, hues[4]!);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 240, 180);
+
+  // Subtle curtain vertical folds.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  for (let x = 18; x < 240; x += 36) {
+    ctx.fillRect(x, 0, 10, 180);
+  }
+
+  // Stylized warm studio portrait silhouettes (two friends in playful poses).
+  const shift = (seed % 4) * 5 - 7;
+  const drawPerson = (px: number, py: number, headR: number, shirt: string, tilt: number) => {
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(tilt);
+    ctx.fillStyle = shirt;
+    ctx.beginPath();
+    ctx.ellipse(0, headR * 2.1, headR * 1.45, headR * 1.75, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#F2D2B8';
+    ctx.beginPath();
+    ctx.arc(0, 0, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#241B18';
+    ctx.beginPath();
+    ctx.arc(0, -headR * 0.16, headR * 1.04, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  drawPerson(86 + shift, 92, 24, '#1F1E22', -0.08 + (seed % 2) * 0.12);
+  drawPerson(152 - shift, 88, 25, '#2E3A47', 0.08 - (seed % 3) * 0.06);
+
+  // Subtle direct flash highlight in center.
+  const flash = ctx.createRadialGradient(120, 82, 12, 120, 90, 130);
+  flash.addColorStop(0, 'rgba(255, 246, 232, 0.22)');
+  flash.addColorStop(1, 'rgba(12, 6, 8, 0.34)');
+  ctx.fillStyle = flash;
+  ctx.fillRect(0, 0, 240, 180);
+
+  return c;
+}
+
+export function createDemoSampleStrip(
+  layoutId: LayoutId,
+  templateId: TemplateId,
+  scale = 0.25,
+): HTMLCanvasElement {
+  const layout = getLayout(layoutId);
+  const full = document.createElement('canvas');
+  const demoSlots: PhotoSlot[] = Array.from({ length: layout.slotCount }, (_, idx) => {
+    const pose = createDemoPoseCanvas(idx + 1);
+    return {
+      id: `demo-${idx}`,
+      image: {
+        source: pose,
+        width: pose.width,
+        height: pose.height,
+        previewUrl: '',
+        close: () => {},
+      },
+    };
+  });
+
+  renderStripToCanvas(full, {
+    layoutId,
+    templateId,
+    filterId: 'original',
+    slots: demoSlots,
+    title: 'Bilik Foto',
+    dateText: '01.12.26',
+  });
+
+  const out = document.createElement('canvas');
+  out.width = Math.round(layout.canvasWidth * scale);
+  out.height = Math.round(layout.canvasHeight * scale);
+  const octx = out.getContext('2d');
+  if (octx) {
+    octx.drawImage(full, 0, 0, out.width, out.height);
+  }
+  return out;
+}

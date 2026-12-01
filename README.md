@@ -1,0 +1,79 @@
+# Bilik
+
+**Photobooth 4R langsung di browser (`bilik.atnan.my.id`).**
+
+Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox retro-modern bergaya cetak 4R Indonesia tanpa backend, tanpa akun, dan tanpa mengunggah foto ke server mana pun. Seluruh pengolahan foto, filter piksel, bingkai, stiker, hingga ekspor PNG 300 DPI berjalan 100% lokal di perangkat pengguna.
+
+## Fitur Utama
+
+- **5 Format Layout Cetak (300 DPI):**
+  - `Double Strip 4R (8 Foto)` (`1200 x 1800 px`, 8 pose unik dengan pita judul di tengah)
+  - `Double Strip 4 Kembar` (`1200 x 1800 px`, 4 pose diduplikat kiri-kanan untuk dipotong dua)
+  - `Single Strip 4-Cut` (`600 x 1800 px`, 4 pose klasik)
+  - `Single Strip 3-Cut` (`600 x 1800 px`, 3 pose lebih tinggi)
+  - `Grid 2x2 Kartu 4R` (`1200 x 1800 px`, 4 foto besar gaya kartu pos)
+- **Kamera Langsung & Unggah Galeri (Bisa Dicampur):**
+  - Hitung mundur (`3 dtk`, `5 dtk`, `Langsung`), sesi foto otomatis dengan jeda pose minimal `1.5 dtk` dan opsi batal (`Batalkan Sesi` / `Esc`), mirror WYSIWYG (otomatis nonaktif saat kamera belakang), screen flash, serta kontrol `Ulangi`, `Ganti`, dan `Hapus` per slot.
+  - Unggah banyak foto sekaligus (drag-and-drop atau pemilih galeri) dengan validasi format gambar & batas `20 MB` per file.
+- **8 Template Bingkai Prosedural (HTML5 Canvas 2D):**
+  - `Box Polka`, `Marun Polka`, `Roll Film 35mm`, `Catur Retro`, `Garis Studio`, `Kartu Pos`, `Zine Editorial`, dan `Minimalis Galeri`.
+  - Dilengkapi garis bantu potong (`x = 600`) pada template double-strip latar seragam, judul pita yang dapat diedit (maksimal 28 karakter), dan sakelar cap tanggal (`DD.MM.YY`).
+- **4 Filter Foto Berbasis Piksel (`ImageData`):**
+  - `Original`, `Flash Photobox` (default), `Film Hangat`, dan `Hitam Putih`, konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox tanpa bergantung pada `ctx.filter`.
+- **12 Stiker Vektor & Emoji Kustom:**
+  - Pita, Hati, Bunga, Ceri, Kupu-kupu, Mahkota, Kilau, Bintang, Awan, Kacamata, stempel `XOXO` dan `BESTIE` dalam 6 warna pilihan, ditambah input emoji/teks singkat kustom.
+  - Mendukung geser sentuh/tetikus (`Pointer Events`), ubah ukuran, putar, duplikat, hapus, geser halus dengan tombol panah keyboard, serta opsi `Duplikat stiker ke 2 strip` pada layout `Double Strip 4 Kembar`.
+- **Kompatibel Apple WebKit / iOS Safari:**
+  - `<video playsinline muted autoplay>`, tata letak `100dvh` + `env(safe-area-inset-bottom)`, ekspor `navigator.share({ files })` untuk simpan langsung ke iPhone Photos (dengan fallback salin ke clipboard di desktop), dan pembersihan memori `ImageBitmap.close()` / `URL.revokeObjectURL()`.
+
+## Arsitektur & Stack
+
+- **Runtime Dependencies:** `0` (nol dependensi runtime, bundle gzip ~29 kB)
+- **Tooling:** Vite 6, TypeScript 5 (`strict: true`), Vitest 3 + jsdom, GitHub Actions CI
+- **Hosting:** Static build (`dist/`) siap deploy di Vercel
+
+| File | Tanggung Jawab |
+| --- | --- |
+| `src/types.ts` | Definisi tipe domain bersama (`LayoutSpec`, `TemplateSpec`, `StickerItem`, `AppState`) |
+| `src/layouts.ts` | Geometri 300 DPI untuk 5 layout dan kalkulasi cover-crop anti-distorsi |
+| `src/filters.ts` | Transformasi piksel `ImageData` deterministik untuk 4 filter + parameter vignette |
+| `src/templates.ts` | Pelukis prosedural Canvas 2D untuk 8 bingkai + garis bantu potong 4R |
+| `src/stickers.ts` | 12 bentuk vektor Canvas 2D, stiker emoji/teks, hit-testing, clamp, dan twin-mirror |
+| `src/renderer.ts` | Kompositor cetak 300 DPI, thumbnail filter langsung, dan strip demo prosedural |
+| `src/state.ts` | Mesin status sesi murni (pindah layout aman, cursor slot wrap-around, CRUD stiker) |
+| `src/media.ts` | Validasi file gambar (`<= 20 MB`), dekoder EXIF-safe, dan pelepasan resource |
+| `src/camera.ts` | Siklus hidup `getUserMedia` ramah iOS Safari, mirror capture, dan audio shutter |
+| `src/exporter.ts` | Generator nama file, ekspor PNG 300 DPI, Web Share API, dan fallback clipboard |
+| `src/app.ts`, `src/styles/main.css` | Pengendali UI 3 langkah bergaya iOS Retro Moderen & responsif 3 breakpoint |
+
+## Menjalankan Secara Lokal
+
+Prasyarat: Node.js 20 atau lebih baru.
+
+```bash
+npm install
+npm run dev
+```
+
+Perintah verifikasi:
+
+```bash
+npm run typecheck   # Cek tipe TypeScript ketat
+npm test            # Jalankan seluruh test Vitest
+npm run build       # Build produksi ke dist/
+npm run preview     # Pratinjau lokal hasil build dist/
+```
+
+## Strategi Branch & Deployment (Vercel)
+
+Repository ini memisahkan rilis produksi dari pekerjaan aktif:
+
+- **`main` (Production Only):** Hanya menerima merge rilis terverifikasi (`release/vX.Y.Z` atau hotfix teruji). Terhubung ke Production Deployment Vercel (`bilik.atnan.my.id`).
+- **`develop` (Integration / Preview):** Branch integrasi harian untuk menggabungkan fitur yang sudah lulus `typecheck`, `test`, dan `build`. Vercel otomatis membuat Preview Deployment untuk `develop` dan setiap Pull Request.
+- **`feat/*`, `fix/*`, `chore/*`:** Branch kerja singkat yang selalu bercabang dari `develop` dan digabungkan kembali ke `develop` melalui Pull Request / `--no-ff`.
+
+Panduan lengkap alur kontribusi tersedia di [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Lisensi
+
+Dirilis di bawah lisensi [MIT](LICENSE).
