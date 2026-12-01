@@ -124,9 +124,12 @@ describe('BilikApp 3-step integration', () => {
     const twinSwitch = root.querySelector<HTMLButtonElement>('[data-action="toggle-twin-mirror"]');
     expect(twinSwitch?.getAttribute('aria-checked')).toBe('true');
 
-    // Add a vector bow sticker.
+    // Add a vector bow sticker (default placement stays clear of middle title band).
     root.querySelector<HTMLButtonElement>('[data-add-sticker="bow"]')?.click();
     expect(app.getState().stickers).toHaveLength(1);
+    expect(app.getState().stickers[0]!.ny).toBeLessThan(0.44);
+    const specPill = root.querySelector('.preview-spec-pill')?.textContent ?? '';
+    expect(specPill.match(/1200/g)).toHaveLength(1);
     const beforeNx = app.getState().stickers[0]!.nx;
 
     // Nudge right with ArrowRight.

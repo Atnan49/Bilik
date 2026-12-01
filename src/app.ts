@@ -346,7 +346,6 @@ export class BilikApp {
             <p class="layout-card-desc">${escapeHtml(layout.description)}</p>
             <div class="layout-card-meta">
               <span class="meta-chip">${layout.slotCount} Foto</span>
-              <span class="meta-chip">${layout.canvasWidth} x ${layout.canvasHeight} px</span>
               <span class="meta-chip">${escapeHtml(layout.sizeLabel)}</span>
             </div>
           </div>
@@ -1369,7 +1368,7 @@ export class BilikApp {
           <main class="editor-grid">
             <section class="preview-stage-card" aria-label="Pratinjau strip foto">
               <span class="preview-spec-pill">
-                ${escapeHtml(layout.sizeLabel)} / ${layout.canvasWidth} x ${layout.canvasHeight} px / PNG
+                ${escapeHtml(layout.sizeLabel)} / PNG 300 DPI
               </span>
               <div class="preview-canvas-wrap">
                 <canvas
@@ -1423,7 +1422,7 @@ export class BilikApp {
 
               <div class="export-actions">
                 <button type="button" class="btn btn-primary" data-action="download-png">
-                  Unduh Hasil PNG (${escapeHtml(layout.sizeLabel)} / 300 DPI)
+                  Unduh Hasil PNG (${layout.canvasWidth === 1200 ? '4R' : 'Strip'} / 300 DPI)
                 </button>
                 <div class="export-secondary-row">
                   <button type="button" class="btn btn-secondary" data-action="share-or-copy">
