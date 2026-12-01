@@ -122,6 +122,22 @@ describe('cute vector sticker catalog and geometry', () => {
     expect(hitTestSticker([bottom, top], layout, 0.1, 0.1)).toBeNull();
   });
 
+  it('hits mirrored twin sticker copies on double-4-twin when mirrorTwin is true', () => {
+    const twinLayout = getLayout('double-4-twin');
+    const sticker: StickerItem = {
+      id: 'twin-bow',
+      kind: 'bow',
+      nx: 0.22,
+      ny: 0.3,
+      scale: 1,
+      rotation: 0,
+      color: '#F28BA8',
+    };
+
+    expect(hitTestSticker([sticker], twinLayout, 0.72, 0.3, true)).toBe('twin-bow');
+    expect(hitTestSticker([sticker], twinLayout, 0.72, 0.3, false)).toBeNull();
+  });
+
   it('paints all 12 vector stickers and custom emoji, omitting selection dash ring on export', () => {
     const layout = getLayout('double-8');
     const items: StickerItem[] = [

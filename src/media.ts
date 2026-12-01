@@ -60,11 +60,10 @@ export async function decodeImageFile(file: File): Promise<DecodedImage> {
 
   if (typeof createImageBitmap === 'function') {
     try {
-      let bitmap: ImageBitmap;
-      try {
-        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      } catch {
-        bitmap = await createImageBitmap(file);
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      if (bitmap.width <= 0 || bitmap.height <= 0) {
+        bitmap.close();
+        throw new Error('Zero-dimension bitmap');
       }
       return {
         source: bitmap,
@@ -79,16 +78,21 @@ export async function decodeImageFile(file: File): Promise<DecodedImage> {
         },
       };
     } catch {
-      // Fallback to HTMLImageElement for Safari/WebKit formats not accepted by createImageBitmap.
+      // Fallback directly to HTMLImageElement so EXIF orientation is preserved on older WebKit.
     }
   }
 
   try {
     const img = await loadHtmlImage(previewUrl);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (width <= 0 || height <= 0) {
+      throw new Error('Zero-dimension image');
+    }
     return {
       source: img,
-      width: img.naturalWidth || img.width,
-      height: img.naturalHeight || img.height,
+      width,
+      height,
       previewUrl,
       close: () => {
         if (closed) return;

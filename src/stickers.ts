@@ -71,26 +71,38 @@ export function expandStickersForRender(
   return result;
 }
 
+export function hitTestStickerInstance(
+  stickers: readonly StickerItem[],
+  layout: LayoutSpec,
+  nx: number,
+  ny: number,
+  mirrorTwin = false,
+): RenderStickerInstance | null {
+  const px = nx * layout.canvasWidth;
+  const py = ny * layout.canvasHeight;
+  const instances = expandStickersForRender(stickers, layout, mirrorTwin);
+
+  for (let i = instances.length - 1; i >= 0; i -= 1) {
+    const inst = instances[i]!;
+    const cx = inst.nx * layout.canvasWidth;
+    const cy = inst.ny * layout.canvasHeight;
+    const radius = BASE_STICKER_RADIUS * inst.item.scale * 1.15;
+    if (Math.hypot(px - cx, py - cy) <= radius) {
+      return inst;
+    }
+  }
+
+  return null;
+}
+
 export function hitTestSticker(
   stickers: readonly StickerItem[],
   layout: LayoutSpec,
   nx: number,
   ny: number,
+  mirrorTwin = false,
 ): string | null {
-  const px = nx * layout.canvasWidth;
-  const py = ny * layout.canvasHeight;
-
-  for (let i = stickers.length - 1; i >= 0; i -= 1) {
-    const st = stickers[i]!;
-    const cx = st.nx * layout.canvasWidth;
-    const cy = st.ny * layout.canvasHeight;
-    const radius = BASE_STICKER_RADIUS * st.scale * 1.15;
-    if (Math.hypot(px - cx, py - cy) <= radius) {
-      return st.id;
-    }
-  }
-
-  return null;
+  return hitTestStickerInstance(stickers, layout, nx, ny, mirrorTwin)?.item.id ?? null;
 }
 
 function drawRoundedPill(

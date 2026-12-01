@@ -83,13 +83,21 @@ function waitForVideoMetadata(videoEl: HTMLVideoElement): Promise<void> {
 export class CameraController {
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
+  private startSeq = 0;
 
   isActive(): boolean {
     return this.stream !== null && this.stream.active;
   }
 
+  private stopStreamTracks(stream: MediaStream): void {
+    for (const track of stream.getTracks()) {
+      track.stop();
+    }
+  }
+
   async start(videoEl: HTMLVideoElement, facingMode: CameraFacing): Promise<void> {
     this.stop(videoEl);
+    const seq = ++this.startSeq;
 
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
       throw new CameraError(
@@ -123,11 +131,13 @@ export class CameraController {
         audio: false,
       });
     } catch (err) {
+      if (seq !== this.startSeq) return;
       const name = (err as { name?: string })?.name;
       if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         } catch (fallbackErr) {
+          if (seq !== this.startSeq) return;
           throw mapMediaError(fallbackErr);
         }
       } else {
@@ -135,31 +145,40 @@ export class CameraController {
       }
     }
 
+    if (seq !== this.startSeq) {
+      this.stopStreamTracks(stream);
+      return;
+    }
+
     this.stream = stream;
     videoEl.srcObject = stream;
 
     try {
       await waitForVideoMetadata(videoEl);
-      if (this.stream !== stream) {
-        for (const track of stream.getTracks()) track.stop();
+      if (seq !== this.startSeq || this.stream !== stream) {
+        this.stopStreamTracks(stream);
         return;
       }
       await videoEl.play();
+      if (seq !== this.startSeq || this.stream !== stream) {
+        this.stopStreamTracks(stream);
+        return;
+      }
     } catch (err) {
       if (this.stream === stream) {
         this.stop(videoEl);
       } else {
-        for (const track of stream.getTracks()) track.stop();
+        this.stopStreamTracks(stream);
       }
+      if (seq !== this.startSeq) return;
       throw mapMediaError(err);
     }
   }
 
   stop(videoEl?: HTMLVideoElement | null): void {
+    this.startSeq += 1;
     if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        track.stop();
-      }
+      this.stopStreamTracks(this.stream);
       this.stream = null;
     }
     if (videoEl) {

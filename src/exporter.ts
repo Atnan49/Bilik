@@ -31,7 +31,8 @@ export function downloadBlob(blob: Blob, filename: string): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  // Keep URL alive 30s so iOS Safari download confirmation sheets never hit a revoked blob.
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export function canUseWebShareFiles(): boolean {
@@ -52,11 +53,12 @@ export function canUseWebShareFiles(): boolean {
 }
 
 export async function shareOrCopyPng(
-  blob: Blob,
+  blobOrPromise: Blob | Promise<Blob>,
   filename: string,
 ): Promise<'shared' | 'copied' | 'cancelled' | 'unsupported'> {
   if (canUseWebShareFiles()) {
     try {
+      const blob = await blobOrPromise;
       const file = new File([blob], filename, { type: 'image/png' });
       await navigator.share({
         title: 'Bilik Foto',
@@ -77,7 +79,10 @@ export async function shareOrCopyPng(
     typeof ClipboardItem !== 'undefined'
   ) {
     try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      // Safari/WebKit preserves the user gesture when ClipboardItem receives a Promise<Blob>.
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': Promise.resolve(blobOrPromise) }),
+      ]);
       return 'copied';
     } catch {
       return 'unsupported';
