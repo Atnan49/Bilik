@@ -30,9 +30,9 @@ function makePhoto(id: string): PhotoSlot {
 }
 
 describe('session state machine', () => {
-  it('starts on layout step with double-8 and 8 empty slots', () => {
+  it('starts on landing step with double-8 and 8 empty slots', () => {
     const state = createInitialState();
-    expect(state.step).toBe('layout');
+    expect(state.step).toBe('landing');
     expect(state.layoutId).toBe('double-8');
     expect(state.slots).toHaveLength(8);
     expect(state.filterId).toBe('flash');
