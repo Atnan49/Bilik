@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bilik.atnan.my.id/sitemap.xml
+# GEO / LLM Discovery
+# https://bilik.atnan.my.id/llms.txt
