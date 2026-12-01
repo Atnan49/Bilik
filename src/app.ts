@@ -9,7 +9,12 @@ import {
 import { FILTERS } from './filters';
 import { getLayout, LAYOUTS } from './layouts';
 import { decodeImageFile, disposePhotoSlot, disposePhotoSlots, validateImageFile } from './media';
-import { createDemoSampleStrip, renderFilterThumbnail, renderStripToCanvas } from './renderer';
+import {
+  createDemoSampleStrip,
+  renderBaseStripToCanvas,
+  renderFilterThumbnail,
+  renderStripToCanvas,
+} from './renderer';
 import {
   addSticker,
   clearAllSlots,
@@ -27,7 +32,7 @@ import {
 } from './state';
 import {
   createStickerIconCanvas,
-  hitTestSticker,
+  hitTestStickerInstance,
   STICKER_CATALOG,
   STICKER_COLORS,
 } from './stickers';
@@ -113,6 +118,7 @@ export class BilikApp {
 
   private isSessionRunning = false;
   private sessionRunId = 0;
+  private cameraReqId = 0;
   private activeCountdown: number | null = null;
   private freezePreviewUrl: string | null = null;
   private isCapturingSingle = false;
@@ -121,12 +127,15 @@ export class BilikApp {
   private rafRenderId: number | null = null;
   private demoCache = new Map<string, HTMLCanvasElement>();
   private filterThumbCache: { photoId: string; thumbs: Record<FilterId, string> } | null = null;
+  private basePrintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
 
   private dragState: {
     stickerId: string;
     pointerId: number;
-    offsetNx: number;
-    offsetNy: number;
+    startItemNx: number;
+    startItemNy: number;
+    startPointerNx: number;
+    startPointerNy: number;
   } | null = null;
 
   private singleSlotReplaceIndex: number | null = null;
@@ -260,12 +269,46 @@ export class BilikApp {
     }
   }
 
+  private captureFocusSelector(): string | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !this.root.contains(active)) return null;
+    const attrs = [
+      'data-layout-id',
+      'data-select-slot',
+      'data-template-id',
+      'data-filter-id',
+      'data-add-sticker',
+      'data-sticker-color',
+      'data-action',
+      'data-editor-tab',
+      'data-slot-op',
+    ];
+    for (const attr of attrs) {
+      const val = active.getAttribute(attr);
+      if (val !== null) {
+        return `[${attr}="${val.replace(/"/g, '\\"')}"]`;
+      }
+    }
+    return null;
+  }
+
+  private restoreFocusSelector(selector: string | null): void {
+    if (!selector) return;
+    const target = this.root.querySelector<HTMLElement>(selector);
+    if (target && !target.hasAttribute('disabled')) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
   private handleSelectLayout(layoutId: LayoutId): void {
     if (this.state.layoutId === layoutId) return;
+    const focusSel = this.captureFocusSelector();
     const { state: next, removedSlots } = selectLayout(this.state, layoutId);
     disposePhotoSlots(removedSlots);
+    this.basePrintCache = null;
     this.state = next;
     this.renderCurrentStep();
+    this.restoreFocusSelector(focusSel);
   }
 
   private handleResetSession(): void {
@@ -274,6 +317,7 @@ export class BilikApp {
     const { state: cleared, removedSlots } = clearAllSlots(this.state);
     disposePhotoSlots(removedSlots);
     this.filterThumbCache = null;
+    this.basePrintCache = null;
     this.uploadFeedback = null;
     this.state = {
       ...clearStickers(cleared),
@@ -796,21 +840,39 @@ export class BilikApp {
 
   private async startCameraForCurrentView(): Promise<void> {
     const videoEl = this.root.querySelector<HTMLVideoElement>('[data-camera-video]');
-    if (!videoEl || this.state.step !== 'capture' || this.state.captureMode !== 'camera') {
+    if (
+      !videoEl ||
+      this.state.step !== 'capture' ||
+      this.state.captureMode !== 'camera' ||
+      document.hidden
+    ) {
       return;
     }
 
+    const reqId = ++this.cameraReqId;
     this.cameraUi = { status: 'loading' };
     this.syncCameraUi();
 
     try {
       await this.camera.start(videoEl, this.state.facingMode);
-      if (this.state.step !== 'capture' || this.state.captureMode !== 'camera') {
+      if (
+        reqId !== this.cameraReqId ||
+        this.state.step !== 'capture' ||
+        this.state.captureMode !== 'camera' ||
+        document.hidden
+      ) {
         this.camera.stop(videoEl);
         return;
       }
       this.cameraUi = { status: 'ready' };
     } catch (err) {
+      if (
+        reqId !== this.cameraReqId ||
+        this.state.step !== 'capture' ||
+        this.state.captureMode !== 'camera'
+      ) {
+        return;
+      }
       const camErr = err instanceof CameraError ? err : null;
       const titleMap: Record<string, string> = {
         'permission-denied': 'Izin kamera belum aktif',
@@ -831,6 +893,7 @@ export class BilikApp {
   }
 
   private stopCamera(): void {
+    this.cameraReqId += 1;
     const videoEl = this.root.querySelector<HTMLVideoElement>('[data-camera-video]');
     this.camera.stop(videoEl);
     this.cameraUi = { status: 'idle' };
@@ -849,10 +912,10 @@ export class BilikApp {
 
     const hudText = this.root.querySelector<HTMLElement>('[data-cam-hud-text]');
     if (hudText) {
-      hudText.textContent = `Slot ${this.state.activeSlotIndex + 1} dari ${
+      hudText.textContent = `Slot ${this.state.activeSlotIndex + 1}/${
         layout.slotCount
-      } / Timer ${getTimerLabel(this.state.timerSeconds)} / Mirror ${
-        this.state.mirror ? 'Aktif' : 'Mati'
+      } / ${getTimerLabel(this.state.timerSeconds)} / Mirror ${
+        this.state.mirror ? 'On' : 'Off'
       }`;
     }
 
@@ -941,6 +1004,7 @@ export class BilikApp {
   }
 
   private renderSlotTray(): void {
+    const focusSel = this.captureFocusSelector();
     const layout = getLayout(this.state.layoutId);
     const filledCount = this.state.slots.filter((s) => s !== null).length;
     const remaining = layout.slotCount - filledCount;
@@ -1058,6 +1122,7 @@ export class BilikApp {
         ? 'Lanjut ke Bingkai'
         : `Lanjut ke Bingkai (Lengkapi ${remaining} Foto)`;
     }
+    this.restoreFocusSelector(focusSel);
   }
 
   private syncUploadFeedbackUi(): void {
@@ -1081,11 +1146,17 @@ export class BilikApp {
   }
 
   private cancelRunningSession(): void {
-    if (!this.isSessionRunning && this.activeCountdown === null && !this.freezePreviewUrl) {
+    if (
+      !this.isSessionRunning &&
+      !this.isCapturingSingle &&
+      this.activeCountdown === null &&
+      !this.freezePreviewUrl
+    ) {
       return;
     }
     this.sessionRunId += 1;
     this.isSessionRunning = false;
+    this.isCapturingSingle = false;
     this.activeCountdown = null;
     this.freezePreviewUrl = null;
     this.syncCameraUi();
@@ -1101,7 +1172,7 @@ export class BilikApp {
     }, 220);
   }
 
-  private async captureIntoActiveSlot(): Promise<boolean> {
+  private async captureIntoActiveSlot(runId: number): Promise<boolean> {
     const videoEl = this.root.querySelector<HTMLVideoElement>('[data-camera-video]');
     if (!videoEl || this.cameraUi.status !== 'ready') return false;
 
@@ -1113,10 +1184,21 @@ export class BilikApp {
       this.triggerScreenFlash();
 
       const decoded = await this.camera.captureFrame(videoEl, this.state.mirror);
+      if (
+        this.sessionRunId !== runId ||
+        !this.isSessionRunning ||
+        this.state.step !== 'capture' ||
+        this.state.captureMode !== 'camera'
+      ) {
+        decoded.close();
+        return false;
+      }
+
       const photo = makePhotoSlot(decoded);
       const targetIndex = this.state.activeSlotIndex;
       const { state: next, replaced } = setSlotPhoto(this.state, targetIndex, photo);
       disposePhotoSlot(replaced);
+      this.basePrintCache = null;
       this.state = next;
       this.freezePreviewUrl = photo.image.previewUrl;
       this.renderSlotTray();
@@ -1150,17 +1232,17 @@ export class BilikApp {
       this.activeCountdown = null;
       this.syncCameraUi();
 
-      const captured = await this.captureIntoActiveSlot();
+      const captured = await this.captureIntoActiveSlot(runId);
       if (captured) {
         await this.waitInterruptible(600, runId);
       }
     } finally {
       if (this.sessionRunId === runId) {
         this.isSessionRunning = false;
+        this.isCapturingSingle = false;
         this.activeCountdown = null;
         this.freezePreviewUrl = null;
       }
-      this.isCapturingSingle = false;
       this.syncCameraUi();
     }
   }
@@ -1209,7 +1291,7 @@ export class BilikApp {
         this.activeCountdown = null;
         this.syncCameraUi();
 
-        const captured = await this.captureIntoActiveSlot();
+        const captured = await this.captureIntoActiveSlot(runId);
         if (!captured) break;
 
         const okAfterFreeze = await this.waitInterruptible(600, runId);
@@ -1397,6 +1479,8 @@ export class BilikApp {
                   <button
                     type="button"
                     role="tab"
+                    id="tab-frame"
+                    aria-controls="inspector-tabpanel"
                     class="inspector-tab-btn"
                     data-editor-tab="frame"
                     aria-selected="${this.state.editorTab === 'frame'}"
@@ -1404,6 +1488,8 @@ export class BilikApp {
                   <button
                     type="button"
                     role="tab"
+                    id="tab-filter"
+                    aria-controls="inspector-tabpanel"
                     class="inspector-tab-btn"
                     data-editor-tab="filter"
                     aria-selected="${this.state.editorTab === 'filter'}"
@@ -1411,6 +1497,8 @@ export class BilikApp {
                   <button
                     type="button"
                     role="tab"
+                    id="tab-sticker"
+                    aria-controls="inspector-tabpanel"
                     class="inspector-tab-btn"
                     data-editor-tab="sticker"
                     aria-selected="${this.state.editorTab === 'sticker'}"
@@ -1418,7 +1506,12 @@ export class BilikApp {
                 </div>
               </div>
 
-              <div data-inspector-panel role="tabpanel"></div>
+              <div
+                id="inspector-tabpanel"
+                data-inspector-panel
+                role="tabpanel"
+                aria-labelledby="tab-${this.state.editorTab}"
+              ></div>
 
               <div class="export-actions">
                 <button type="button" class="btn btn-primary" data-action="download-png">
@@ -1448,6 +1541,7 @@ export class BilikApp {
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       void document.fonts.ready.then(() => {
         if (this.state.step === 'editor') {
+          this.basePrintCache = null;
           this.scheduleCanvasRender();
         }
       });
@@ -1457,6 +1551,8 @@ export class BilikApp {
   private renderEditorTabPanel(): void {
     const panel = this.root.querySelector<HTMLElement>('[data-inspector-panel]');
     if (!panel) return;
+    const focusSel = this.captureFocusSelector();
+    panel.setAttribute('aria-labelledby', `tab-${this.state.editorTab}`);
 
     const stickerCount = this.state.stickers.length;
     const stickerTabBtn = this.root.querySelector<HTMLButtonElement>('[data-editor-tab="sticker"]');
@@ -1564,6 +1660,7 @@ export class BilikApp {
           this.renderEditorTabPanel();
           this.scheduleCanvasRender();
         });
+      this.restoreFocusSelector(focusSel);
       return;
     }
 
@@ -1606,6 +1703,7 @@ export class BilikApp {
           this.scheduleCanvasRender();
         });
       });
+      this.restoreFocusSelector(focusSel);
       return;
     }
 
@@ -1669,11 +1767,12 @@ export class BilikApp {
                 <button
                   type="button"
                   class="color-swatch-btn"
-                  style="background: ${swatch.hex};"
                   data-sticker-color="${swatch.hex}"
                   aria-pressed="${activeColor === swatch.hex}"
                   aria-label="Pilih warna ${escapeHtml(swatch.label)}"
-                ></button>
+                >
+                  <span class="color-swatch-dot" style="background: ${swatch.hex};" aria-hidden="true"></span>
+                </button>
               `,
             ).join('')}
           </div>
@@ -1852,6 +1951,8 @@ export class BilikApp {
         this.renderEditorTabPanel();
         this.scheduleCanvasRender();
       });
+
+    this.restoreFocusSelector(focusSel);
   }
 
   private bindStep3ShellEvents(): void {
@@ -1905,9 +2006,15 @@ export class BilikApp {
       if (!pos) return;
 
       const layout = getLayout(this.state.layoutId);
-      const hitId = hitTestSticker(this.state.stickers, layout, pos.nx, pos.ny);
+      const hit = hitTestStickerInstance(
+        this.state.stickers,
+        layout,
+        pos.nx,
+        pos.ny,
+        this.state.mirrorStickersOnTwin,
+      );
 
-      if (!hitId) {
+      if (!hit) {
         if (this.state.selectedStickerId !== null) {
           this.state = { ...this.state, selectedStickerId: null };
           if (this.state.editorTab === 'sticker') this.renderEditorTabPanel();
@@ -1916,15 +2023,15 @@ export class BilikApp {
         return;
       }
 
-      const item = this.state.stickers.find((s) => s.id === hitId);
-      if (!item) return;
-
-      this.state = { ...this.state, selectedStickerId: hitId };
+      const item = hit.item;
+      this.state = { ...this.state, selectedStickerId: item.id };
       this.dragState = {
-        stickerId: hitId,
+        stickerId: item.id,
         pointerId: e.pointerId,
-        offsetNx: item.nx - pos.nx,
-        offsetNy: item.ny - pos.ny,
+        startItemNx: item.nx,
+        startItemNy: item.ny,
+        startPointerNx: pos.nx,
+        startPointerNy: pos.ny,
       };
       canvas.classList.add('preview-canvas--dragging');
       if (typeof canvas.setPointerCapture === 'function') {
@@ -1945,8 +2052,8 @@ export class BilikApp {
       const pos = getNormalizedPos(e);
       if (!pos) return;
       this.state = updateSticker(this.state, this.dragState.stickerId, {
-        nx: pos.nx + this.dragState.offsetNx,
-        ny: pos.ny + this.dragState.offsetNy,
+        nx: this.dragState.startItemNx + (pos.nx - this.dragState.startPointerNx),
+        ny: this.dragState.startItemNy + (pos.ny - this.dragState.startPointerNy),
       });
       this.scheduleCanvasRender();
     });
@@ -1968,24 +2075,50 @@ export class BilikApp {
     canvas.addEventListener('pointercancel', endDrag);
   }
 
+  private getBasePrintCanvas(dateText: string | null): HTMLCanvasElement {
+    const slotKey = this.state.slots.map((s) => s?.id ?? '').join(',');
+    const key = `${this.state.layoutId}|${this.state.templateId}|${this.state.filterId}|${slotKey}|${this.state.title}|${dateText ?? ''}`;
+    if (this.basePrintCache && this.basePrintCache.key === key) {
+      return this.basePrintCache.canvas;
+    }
+
+    const baseCanvas = this.basePrintCache?.canvas ?? document.createElement('canvas');
+    renderBaseStripToCanvas(baseCanvas, {
+      layoutId: this.state.layoutId,
+      templateId: this.state.templateId,
+      filterId: this.state.filterId,
+      slots: this.state.slots,
+      title: this.state.title,
+      dateText,
+    });
+    this.basePrintCache = { key, canvas: baseCanvas };
+    return baseCanvas;
+  }
+
   private scheduleCanvasRender(): void {
     if (this.rafRenderId !== null) return;
     const renderNow = () => {
       this.rafRenderId = null;
       const canvas = this.root.querySelector<HTMLCanvasElement>('[data-preview-canvas]');
       if (!canvas || this.state.step !== 'editor') return;
-      renderStripToCanvas(canvas, {
-        layoutId: this.state.layoutId,
-        templateId: this.state.templateId,
-        filterId: this.state.filterId,
-        slots: this.state.slots,
-        title: this.state.title,
-        dateText: this.state.showDate ? formatDateStamp() : null,
-        stickers: this.state.stickers,
-        selectedStickerId: this.state.selectedStickerId,
-        mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
-        includeSelection: true,
-      });
+      const dateText = this.state.showDate ? formatDateStamp() : null;
+      const baseCanvas = this.getBasePrintCanvas(dateText);
+      renderStripToCanvas(
+        canvas,
+        {
+          layoutId: this.state.layoutId,
+          templateId: this.state.templateId,
+          filterId: this.state.filterId,
+          slots: this.state.slots,
+          title: this.state.title,
+          dateText,
+          stickers: this.state.stickers,
+          selectedStickerId: this.state.selectedStickerId,
+          mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
+          includeSelection: true,
+        },
+        baseCanvas,
+      );
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -1995,40 +2128,60 @@ export class BilikApp {
     }
   }
 
+  private setExportButtonsBusy(busy: boolean): void {
+    const dlBtn = this.root.querySelector<HTMLButtonElement>('[data-action="download-png"]');
+    const shareBtn = this.root.querySelector<HTMLButtonElement>('[data-action="share-or-copy"]');
+    if (dlBtn) {
+      dlBtn.disabled = busy;
+      dlBtn.setAttribute('aria-busy', String(busy));
+    }
+    if (shareBtn) {
+      shareBtn.disabled = busy;
+      shareBtn.setAttribute('aria-busy', String(busy));
+    }
+  }
+
   private async handleExportPng(action: 'download' | 'share'): Promise<void> {
     if (this.isExporting) return;
     this.isExporting = true;
+    this.setExportButtonsBusy(true);
 
     try {
-      if (typeof document !== 'undefined' && document.fonts?.ready) {
-        await document.fonts.ready;
-      }
-
-      // Render fresh full-resolution 300 DPI canvas with includeSelection: false so guides never export.
-      const exportCanvas = document.createElement('canvas');
-      renderStripToCanvas(exportCanvas, {
-        layoutId: this.state.layoutId,
-        templateId: this.state.templateId,
-        filterId: this.state.filterId,
-        slots: this.state.slots,
-        title: this.state.title,
-        dateText: this.state.showDate ? formatDateStamp() : null,
-        stickers: this.state.stickers,
-        selectedStickerId: null,
-        mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
-        includeSelection: false,
-      });
-
-      const blob = await canvasToPngBlob(exportCanvas);
+      const dateText = this.state.showDate ? formatDateStamp() : null;
       const filename = buildExportFilename(this.state.layoutId);
 
+      // Build PNG synchronously off cached base printout so Safari user-gesture stays fresh.
+      const buildBlob = async (): Promise<Blob> => {
+        const baseCanvas = this.getBasePrintCanvas(dateText);
+        const exportCanvas = document.createElement('canvas');
+        renderStripToCanvas(
+          exportCanvas,
+          {
+            layoutId: this.state.layoutId,
+            templateId: this.state.templateId,
+            filterId: this.state.filterId,
+            slots: this.state.slots,
+            title: this.state.title,
+            dateText,
+            stickers: this.state.stickers,
+            selectedStickerId: null,
+            mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
+            includeSelection: false,
+          },
+          baseCanvas,
+        );
+        return canvasToPngBlob(exportCanvas);
+      };
+
       if (action === 'download') {
+        const blob = await buildBlob();
         downloadBlob(blob, filename);
         this.showToast(`PNG 300 DPI tersimpan (${filename}).`);
         return;
       }
 
-      const outcome = await shareOrCopyPng(blob, filename);
+      const blobPromise = buildBlob();
+      const outcome = await shareOrCopyPng(blobPromise, filename);
       if (outcome === 'shared') {
         this.showToast('Berhasil dibagikan. Pilih Save Image untuk menyimpan ke Galeri.');
       } else if (outcome === 'copied') {
@@ -2036,6 +2189,7 @@ export class BilikApp {
       } else if (outcome === 'cancelled') {
         this.showToast('Berbagi dibatalkan.');
       } else {
+        const blob = await blobPromise;
         downloadBlob(blob, filename);
         this.showToast('Browser tidak mendukung salin/bagi langsung; PNG langsung diunduh.');
       }
@@ -2044,6 +2198,7 @@ export class BilikApp {
       this.showToast(msg);
     } finally {
       this.isExporting = false;
+      this.setExportButtonsBusy(false);
     }
   }
 
@@ -2058,8 +2213,10 @@ export class BilikApp {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
-    const activeTag = (document.activeElement?.tagName ?? '').toLowerCase();
+    const activeEl = document.activeElement;
+    const activeTag = (activeEl?.tagName ?? '').toLowerCase();
     const isTyping = activeTag === 'input' || activeTag === 'textarea';
+    const isTabControl = activeEl?.getAttribute('role') === 'tab';
 
     if (e.key === 'Escape') {
       if (this.state.step === 'capture' && this.isSessionRunning) {
@@ -2073,7 +2230,7 @@ export class BilikApp {
       return;
     }
 
-    if (isTyping || this.state.step !== 'editor' || !this.state.selectedStickerId) {
+    if (isTyping || isTabControl || this.state.step !== 'editor' || !this.state.selectedStickerId) {
       return;
     }
 

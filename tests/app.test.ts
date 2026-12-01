@@ -48,11 +48,12 @@ describe('BilikApp 3-step integration', () => {
     expect(active?.getAttribute('aria-pressed')).toBe('true');
 
     const single3 = root.querySelector<HTMLButtonElement>('[data-layout-id="single-3"]');
+    single3?.focus();
     single3?.click();
 
-    expect(
-      root.querySelector<HTMLButtonElement>('[data-layout-id="single-3"]')?.getAttribute('aria-pressed'),
-    ).toBe('true');
+    const updatedSingle3 = root.querySelector<HTMLButtonElement>('[data-layout-id="single-3"]');
+    expect(updatedSingle3?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(updatedSingle3);
     const mobileCta = root.querySelector<HTMLButtonElement>('[data-action="open-camera-mobile"]');
     expect(mobileCta?.textContent).toContain('3 Foto');
   });

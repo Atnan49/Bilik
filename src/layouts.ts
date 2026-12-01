@@ -138,8 +138,22 @@ export function computeCoverCrop(
   dstW: number,
   dstH: number,
 ): CropRect {
-  if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
-    return { sx: 0, sy: 0, sw: Math.max(0, srcW), sh: Math.max(0, srcH) };
+  if (
+    !Number.isFinite(srcW) ||
+    !Number.isFinite(srcH) ||
+    !Number.isFinite(dstW) ||
+    !Number.isFinite(dstH) ||
+    srcW <= 0 ||
+    srcH <= 0 ||
+    dstW <= 0 ||
+    dstH <= 0
+  ) {
+    return {
+      sx: 0,
+      sy: 0,
+      sw: Number.isFinite(srcW) ? Math.max(0, srcW) : 0,
+      sh: Number.isFinite(srcH) ? Math.max(0, srcH) : 0,
+    };
   }
 
   const srcAspect = srcW / srcH;

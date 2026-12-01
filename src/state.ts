@@ -168,6 +168,10 @@ export function clearAllSlots(state: AppState): { state: AppState; removedSlots:
   };
 }
 
+function sliceStickerText(raw: string): string {
+  return Array.from(raw.trim()).slice(0, 12).join('');
+}
+
 export function addSticker(
   state: AppState,
   kind: StickerKind,
@@ -188,7 +192,7 @@ export function addSticker(
     scale: 1,
     rotation: 0,
     color: state.stickerColor,
-    ...(kind === 'custom-text' ? { customText: (customText ?? '').trim().slice(0, 12) } : {}),
+    ...(kind === 'custom-text' ? { customText: sliceStickerText(customText ?? '') } : {}),
   };
 
   return {
@@ -215,7 +219,7 @@ export function updateSticker(
       ...(patch.rotation !== undefined ? { rotation: clampRotation(patch.rotation) } : {}),
       ...(patch.color !== undefined ? { color: patch.color } : {}),
       ...(patch.customText !== undefined
-        ? { customText: patch.customText.trim().slice(0, 12) }
+        ? { customText: sliceStickerText(patch.customText) }
         : {}),
     };
   });

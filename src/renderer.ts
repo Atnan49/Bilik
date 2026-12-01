@@ -82,7 +82,13 @@ function drawEmptySlotPlaceholder(
   ctx.restore();
 }
 
-export function renderStripToCanvas(canvas: HTMLCanvasElement, options: RenderStripOptions): void {
+export function renderBaseStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: Omit<
+    RenderStripOptions,
+    'stickers' | 'selectedStickerId' | 'mirrorStickersOnTwin' | 'includeSelection'
+  >,
+): void {
   const layout = getLayout(options.layoutId);
   const template = getTemplate(options.templateId);
 
@@ -111,6 +117,31 @@ export function renderStripToCanvas(canvas: HTMLCanvasElement, options: RenderSt
   }
 
   drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+}
+
+export function renderStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: RenderStripOptions,
+  preRenderedBase?: HTMLCanvasElement | null,
+): void {
+  const layout = getLayout(options.layoutId);
+
+  if (canvas.width !== layout.canvasWidth) canvas.width = layout.canvasWidth;
+  if (canvas.height !== layout.canvasHeight) canvas.height = layout.canvasHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  if (
+    preRenderedBase &&
+    preRenderedBase.width === layout.canvasWidth &&
+    preRenderedBase.height === layout.canvasHeight
+  ) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(preRenderedBase, 0, 0);
+  } else {
+    renderBaseStripToCanvas(canvas, options);
+  }
 
   if (options.stickers && options.stickers.length > 0) {
     drawStickers(ctx, options.stickers, layout, {
