@@ -1,5 +1,6 @@
 import { applyPixelFilter, getFilterVignetteAlpha } from './filters';
 import { computeCoverCrop, getLayout } from './layouts';
+import { drawStickers } from './stickers';
 import { drawTemplateBackground, drawTemplateOverlay, getTemplate } from './templates';
 import type { FilterId, LayoutId, PhotoSlot, StickerItem, TemplateId } from './types';
 
@@ -14,12 +15,6 @@ export interface RenderStripOptions {
   readonly selectedStickerId?: string | null;
   readonly mirrorStickersOnTwin?: boolean;
   readonly includeSelection?: boolean;
-  readonly drawStickersPass?: (
-    ctx: CanvasRenderingContext2D,
-    stickers: readonly StickerItem[],
-    layoutId: LayoutId,
-    options: { mirrorTwin: boolean; selectedId: string | null; includeSelection: boolean },
-  ) => void;
 }
 
 function drawSlotPhoto(
@@ -117,8 +112,8 @@ export function renderStripToCanvas(canvas: HTMLCanvasElement, options: RenderSt
 
   drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
 
-  if (options.stickers && options.stickers.length > 0 && options.drawStickersPass) {
-    options.drawStickersPass(ctx, options.stickers, options.layoutId, {
+  if (options.stickers && options.stickers.length > 0) {
+    drawStickers(ctx, options.stickers, layout, {
       mirrorTwin: options.mirrorStickersOnTwin ?? false,
       selectedId: options.selectedStickerId ?? null,
       includeSelection: options.includeSelection ?? false,
