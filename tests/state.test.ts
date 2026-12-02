@@ -102,8 +102,12 @@ describe('session state machine', () => {
 
   it('manages sticker add, update clamping, duplicate, remove, and clear', () => {
     let state = createInitialState();
-    state = addSticker(state, 'bow');
+    state = addSticker(state, '   ');
+    expect(state.stickers).toHaveLength(0);
+
+    state = addSticker(state, '🎀');
     expect(state.stickers).toHaveLength(1);
+    expect(state.stickers[0]!.text).toBe('🎀');
     const id = state.selectedStickerId!;
     expect(id).toBeTruthy();
 

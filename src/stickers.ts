@@ -1,13 +1,14 @@
-import type { LayoutSpec, StickerItem, StickerKind } from './types';
+import type { LayoutSpec, StickerCategoryId, StickerItem } from './types';
 
-export interface StickerDefinition {
-  readonly kind: Exclude<StickerKind, 'custom-text'>;
+export interface StickerCategory {
+  readonly id: StickerCategoryId;
   readonly label: string;
 }
 
-export interface StickerColorOption {
-  readonly hex: string;
+export interface EmojiStickerDef {
+  readonly emoji: string;
   readonly label: string;
+  readonly category: StickerCategoryId;
 }
 
 export interface RenderStickerInstance {
@@ -17,31 +18,92 @@ export interface RenderStickerInstance {
   readonly isMirrorCopy: boolean;
 }
 
-export const STICKER_CATALOG: readonly StickerDefinition[] = [
-  { kind: 'bow', label: 'Pita' },
-  { kind: 'heart', label: 'Hati' },
-  { kind: 'flower', label: 'Bunga' },
-  { kind: 'cherry', label: 'Ceri' },
-  { kind: 'butterfly', label: 'Kupu' },
-  { kind: 'crown', label: 'Mahkota' },
-  { kind: 'sparkle', label: 'Kilau' },
-  { kind: 'star', label: 'Bintang' },
-  { kind: 'cloud', label: 'Awan' },
-  { kind: 'glasses', label: 'Kacamata' },
-  { kind: 'stamp-xoxo', label: 'XOXO' },
-  { kind: 'stamp-bestie', label: 'BESTIE' },
+export const STICKER_CATEGORIES: readonly StickerCategory[] = [
+  { id: 'populer', label: 'Populer' },
+  { id: 'lucu', label: 'Lucu' },
+  { id: 'gaya', label: 'Gaya' },
+  { id: 'cinta', label: 'Cinta' },
+  { id: 'pesta', label: 'Pesta' },
 ];
 
-export const STICKER_COLORS: readonly StickerColorOption[] = [
-  { hex: '#F28BA8', label: 'Pink Pita' },
-  { hex: '#D93848', label: 'Merah Ceri' },
-  { hex: '#F2C14E', label: 'Kuning Mentega' },
-  { hex: '#8EC5E8', label: 'Biru Langit' },
-  { hex: '#FFFDF7', label: 'Putih Krim' },
-  { hex: '#231A16', label: 'Tinta Gelap' },
+export const EMOJI_STICKERS: readonly EmojiStickerDef[] = [
+  // Populer (12)
+  { emoji: '🎀', label: 'Pita', category: 'populer' },
+  { emoji: '✨', label: 'Kilau', category: 'populer' },
+  { emoji: '💖', label: 'Hati Kilau', category: 'populer' },
+  { emoji: '🍒', label: 'Ceri', category: 'populer' },
+  { emoji: '🦋', label: 'Kupu-kupu', category: 'populer' },
+  { emoji: '👑', label: 'Mahkota', category: 'populer' },
+  { emoji: '🕶️', label: 'Kacamata', category: 'populer' },
+  { emoji: '💋', label: 'Ciuman', category: 'populer' },
+  { emoji: '🌸', label: 'Sakura', category: 'populer' },
+  { emoji: '🧸', label: 'Beruang', category: 'populer' },
+  { emoji: '🫶', label: 'Heart Hand', category: 'populer' },
+  { emoji: '🪩', label: 'Bola Disko', category: 'populer' },
+
+  // Lucu (12)
+  { emoji: '🐱', label: 'Kucing', category: 'lucu' },
+  { emoji: '🐰', label: 'Kelinci', category: 'lucu' },
+  { emoji: '🐣', label: 'Anak Ayam', category: 'lucu' },
+  { emoji: '🐶', label: 'Anjing', category: 'lucu' },
+  { emoji: '🐼', label: 'Panda', category: 'lucu' },
+  { emoji: '🐸', label: 'Katak', category: 'lucu' },
+  { emoji: '🍓', label: 'Stroberi', category: 'lucu' },
+  { emoji: '🍑', label: 'Persik', category: 'lucu' },
+  { emoji: '🧁', label: 'Cupcake', category: 'lucu' },
+  { emoji: '🍰', label: 'Kue', category: 'lucu' },
+  { emoji: '🍦', label: 'Es Krim', category: 'lucu' },
+  { emoji: '🫧', label: 'Gelembung', category: 'lucu' },
+
+  // Gaya (12)
+  { emoji: '📸', label: 'Kamera', category: 'gaya' },
+  { emoji: '🎞️', label: 'Roll Film', category: 'gaya' },
+  { emoji: '💿', label: 'CD Y2K', category: 'gaya' },
+  { emoji: '🎧', label: 'Headphone', category: 'gaya' },
+  { emoji: '🪽', label: 'Sayap', category: 'gaya' },
+  { emoji: '💎', label: 'Berlian', category: 'gaya' },
+  { emoji: '⭐', label: 'Bintang', category: 'gaya' },
+  { emoji: '🌙', label: 'Bulan Sabit', category: 'gaya' },
+  { emoji: '☁️', label: 'Awan', category: 'gaya' },
+  { emoji: '⚡', label: 'Petir', category: 'gaya' },
+  { emoji: '🔥', label: 'Api', category: 'gaya' },
+  { emoji: '🪄', label: 'Tongkat Ajaib', category: 'gaya' },
+
+  // Cinta (12)
+  { emoji: '🩷', label: 'Hati Pink', category: 'cinta' },
+  { emoji: '❤️‍🔥', label: 'Hati Api', category: 'cinta' },
+  { emoji: '💘', label: 'Panah Cinta', category: 'cinta' },
+  { emoji: '💝', label: 'Kado Hati', category: 'cinta' },
+  { emoji: '🤍', label: 'Hati Putih', category: 'cinta' },
+  { emoji: '💌', label: 'Surat Cinta', category: 'cinta' },
+  { emoji: '🌹', label: 'Mawar', category: 'cinta' },
+  { emoji: '🌷', label: 'Tulip', category: 'cinta' },
+  { emoji: '💐', label: 'Buket', category: 'cinta' },
+  { emoji: '💍', label: 'Cincin', category: 'cinta' },
+  { emoji: '🥰', label: 'Salting', category: 'cinta' },
+  { emoji: '😘', label: 'Kecup', category: 'cinta' },
+
+  // Pesta (12)
+  { emoji: '🥳', label: 'Pesta', category: 'pesta' },
+  { emoji: '🎉', label: 'Konfeti', category: 'pesta' },
+  { emoji: '🎈', label: 'Balon', category: 'pesta' },
+  { emoji: '🥂', label: 'Cheers', category: 'pesta' },
+  { emoji: '🎂', label: 'Ulang Tahun', category: 'pesta' },
+  { emoji: '🌈', label: 'Pelangi', category: 'pesta' },
+  { emoji: '🍀', label: 'Semanggi', category: 'pesta' },
+  { emoji: '🎵', label: 'Musik', category: 'pesta' },
+  { emoji: '✌️', label: 'Peace', category: 'pesta' },
+  { emoji: '😎', label: 'Keren', category: 'pesta' },
+  { emoji: '😜', label: 'Melet', category: 'pesta' },
+  { emoji: '🥹', label: 'Terharu', category: 'pesta' },
 ];
 
-const BASE_STICKER_RADIUS = 58;
+export function getEmojiStickersByCategory(category: StickerCategoryId): readonly EmojiStickerDef[] {
+  return EMOJI_STICKERS.filter((item) => item.category === category);
+}
+
+const BASE_STICKER_RADIUS = 56;
+const EMOJI_DETECT_RE = /\p{Extended_Pictographic}/u;
 
 export function clampStickerCoord(v: number): number {
   if (Number.isNaN(v)) return 0.5;
@@ -105,7 +167,7 @@ export function hitTestSticker(
   return hitTestStickerInstance(stickers, layout, nx, ny, mirrorTwin)?.item.id ?? null;
 }
 
-function drawRoundedPill(
+function drawRoundedBox(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -121,273 +183,40 @@ function drawRoundedPill(
   }
 }
 
-function drawVectorShape(ctx: CanvasRenderingContext2D, item: StickerItem): void {
-  const color = item.color;
-  const stroke = color === '#231A16' ? '#FFFDF7' : '#231A16';
+function drawStickerGlyph(ctx: CanvasRenderingContext2D, text: string): void {
+  const clean = text.trim();
+  if (!clean) return;
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  switch (item.kind) {
-    case 'bow': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 4;
-      // Left and right ribbon tails
-      ctx.beginPath();
-      ctx.moveTo(-6, 8);
-      ctx.quadraticCurveTo(-24, 24, -30, 44);
-      ctx.lineTo(-14, 38);
-      ctx.lineTo(-4, 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+  // Soft lifted sticker shadow gives every emoji physical depth on 4R photo paper.
+  ctx.shadowColor = 'rgba(18, 14, 12, 0.28)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 5;
 
-      ctx.beginPath();
-      ctx.moveTo(6, 8);
-      ctx.quadraticCurveTo(24, 24, 30, 44);
-      ctx.lineTo(14, 38);
-      ctx.lineTo(4, 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Left and right ribbon loops
-      ctx.beginPath();
-      ctx.moveTo(-4, 0);
-      ctx.bezierCurveTo(-48, -36, -54, 24, -4, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.bezierCurveTo(48, -36, 54, 24, 4, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Center knot
-      ctx.beginPath();
-      ctx.arc(0, 4, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'heart': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(0, 38);
-      ctx.bezierCurveTo(-56, 4, -46, -42, 0, -14);
-      ctx.bezierCurveTo(46, -42, 56, 4, 0, 38);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Gloss highlight dot
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(-18, -12, 8, 5, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-
-    case 'flower': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      for (let i = 0; i < 6; i += 1) {
-        const angle = (i * Math.PI) / 3;
-        ctx.save();
-        ctx.rotate(angle);
-        ctx.beginPath();
-        ctx.ellipse(0, -24, 15, 21, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.fillStyle = '#F2C14E';
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'cherry': {
-      // Stems and leaf
-      ctx.strokeStyle = '#3B6E44';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-20, 14);
-      ctx.quadraticCurveTo(-14, -22, 4, -36);
-      ctx.quadraticCurveTo(22, -20, 22, 16);
-      ctx.stroke();
-
-      ctx.fillStyle = '#5CA066';
-      ctx.strokeStyle = '#231A16';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(22, -30, 16, 8, -0.45, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Two berries
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      for (const [bx, by] of [
-        [-22, 20],
-        [22, 22],
-      ] as const) {
-        ctx.beginPath();
-        ctx.arc(bx, by, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.55)';
-        ctx.beginPath();
-        ctx.arc(bx - 6, by - 6, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = color;
-      }
-      break;
-    }
-
-    case 'butterfly': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      for (const dir of [-1, 1] as const) {
-        ctx.beginPath();
-        ctx.ellipse(dir * 24, -12, 24, 18, dir * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(dir * 18, 16, 16, 13, -dir * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.fillStyle = stroke;
-      drawRoundedPill(ctx, -4, -22, 8, 46, 4);
-      ctx.fill();
-      break;
-    }
-
-    case 'crown': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(-40, 26);
-      ctx.lineTo(-46, -18);
-      ctx.lineTo(-18, 4);
-      ctx.lineTo(0, -28);
-      ctx.lineTo(18, 4);
-      ctx.lineTo(46, -18);
-      ctx.lineTo(40, 26);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'sparkle': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(0, -44);
-      ctx.quadraticCurveTo(6, -6, 44, 0);
-      ctx.quadraticCurveTo(6, 6, 0, 44);
-      ctx.quadraticCurveTo(-6, 6, -44, 0);
-      ctx.quadraticCurveTo(-6, -6, 0, -44);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'star': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      for (let i = 0; i < 10; i += 1) {
-        const r = i % 2 === 0 ? 44 : 20;
-        const a = (i * Math.PI) / 5 - Math.PI / 2;
-        const x = Math.cos(a) * r;
-        const y = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'cloud': {
-      ctx.fillStyle = color;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(-22, 6, 18, Math.PI * 0.5, Math.PI * 1.5);
-      ctx.arc(-4, -10, 22, Math.PI, Math.PI * 1.9);
-      ctx.arc(22, -2, 18, Math.PI * 1.2, Math.PI * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
-    }
-
-    case 'glasses': {
-      ctx.fillStyle = '#1D1D1F';
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 6;
-      drawRoundedPill(ctx, -50, -16, 42, 32, 12);
-      ctx.fill();
-      ctx.stroke();
-      drawRoundedPill(ctx, 8, -16, 42, 32, 12);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-8, -2);
-      ctx.lineTo(8, -2);
-      ctx.stroke();
-      break;
-    }
-
-    case 'stamp-xoxo':
-    case 'stamp-bestie': {
-      const label = item.kind === 'stamp-xoxo' ? 'XOXO' : 'BESTIE';
-      const ink = color === '#FFFDF7' || color === '#F2C14E' || color === '#8EC5E8' ? '#231A16' : '#FFFDF7';
-      ctx.fillStyle = color;
-      ctx.strokeStyle = '#231A16';
-      ctx.lineWidth = 3.5;
-      drawRoundedPill(ctx, -64, -24, 128, 48, 24);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = ink;
-      ctx.font = '800 26px "Inter", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 1);
-      break;
-    }
-
-    case 'custom-text': {
-      const text = (item.customText ?? '').trim();
-      if (!text) break;
-      ctx.font = '700 56px "Apple Color Emoji", "Segoe UI Emoji", "Inter", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = color;
-      ctx.fillText(text, 0, 2);
-      break;
-    }
+  if (EMOJI_DETECT_RE.test(clean)) {
+    ctx.font = '700 78px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Inter", sans-serif';
+    ctx.fillStyle = '#1D1D1F';
+    ctx.fillText(clean, 0, 4);
+    return;
   }
+
+  // Plain short word typed by user (e.g. "BESTIE", "XOXO"): crisp white die-cut sticker lettering.
+  ctx.font = '800 44px "Inter", sans-serif';
+  ctx.strokeStyle = '#FFFDF9';
+  ctx.lineWidth = 12;
+  if (typeof ctx.strokeText === 'function') {
+    ctx.strokeText(clean, 0, 2);
+  }
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.fillStyle = '#1D1D1F';
+  ctx.fillText(clean, 0, 2);
 }
 
 export function drawStickers(
@@ -407,36 +236,20 @@ export function drawStickers(
     ctx.rotate((inst.item.rotation * Math.PI) / 180);
     ctx.scale(inst.item.scale, inst.item.scale);
 
-    drawVectorShape(ctx, inst.item);
+    drawStickerGlyph(ctx, inst.item.text);
 
     if (options.includeSelection && !inst.isMirrorCopy && options.selectedId === inst.item.id) {
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
       ctx.strokeStyle = '#C92A2A';
       ctx.lineWidth = 3 / Math.max(0.5, inst.item.scale);
       ctx.setLineDash([8, 6]);
-      drawRoundedPill(ctx, -68, -54, 136, 108, 16);
+      drawRoundedBox(ctx, -64, -56, 128, 112, 18);
       ctx.stroke();
     }
 
     ctx.restore();
   }
-}
-
-export function createStickerIconCanvas(kind: Exclude<StickerKind, 'custom-text'>, color: string): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = 72;
-  canvas.height = 72;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-  ctx.translate(36, 36);
-  ctx.scale(0.48, 0.48);
-  drawVectorShape(ctx, {
-    id: 'preview',
-    kind,
-    nx: 0.5,
-    ny: 0.5,
-    scale: 1,
-    rotation: 0,
-    color,
-  });
-  return canvas.toDataURL('image/png');
 }

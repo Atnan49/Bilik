@@ -1,7 +1,7 @@
 import { applyPixelFilter, getFilterVignetteAlpha } from './filters';
 import { computeCoverCrop, getLayout } from './layouts';
 import { drawStickers } from './stickers';
-import { drawTemplateBackground, drawTemplateOverlay, getTemplate } from './templates';
+import { applySlotClip, drawTemplateBackground, drawTemplateOverlay, getTemplate } from './templates';
 import type { FilterId, LayoutId, PhotoSlot, StickerItem, TemplateId } from './types';
 
 export interface RenderStripOptions {
@@ -120,6 +120,8 @@ export function renderBaseStripToCanvas(
 
   for (const slot of layout.slots) {
     const photo = options.slots[slot.sourceIndex] ?? null;
+    ctx.save();
+    applySlotClip(ctx, slot, template);
     if (photo) {
       drawSlotPhoto(
         ctx,
@@ -141,6 +143,7 @@ export function renderBaseStripToCanvas(
         `Slot ${slot.sourceIndex + 1}`,
       );
     }
+    ctx.restore();
   }
 
   drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
@@ -170,6 +173,8 @@ export function renderScaledStripToCanvas(
   drawTemplateBackground(ctx, layout, template);
   for (const slot of layout.slots) {
     const photo = options.slots[slot.sourceIndex] ?? null;
+    ctx.save();
+    applySlotClip(ctx, slot, template);
     if (photo) {
       drawSlotPhoto(
         ctx,
@@ -191,6 +196,7 @@ export function renderScaledStripToCanvas(
         `Slot ${slot.sourceIndex + 1}`,
       );
     }
+    ctx.restore();
   }
   drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
 

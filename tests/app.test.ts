@@ -132,17 +132,17 @@ describe('BilikApp 3-step integration', () => {
     carousel?.dispatchEvent(
       new WheelEvent('wheel', { deltaX: 80, deltaY: 0, bubbles: true, cancelable: true }),
     );
-    expect(app.getState().templateId).toBe('marun-polka');
+    expect(app.getState().templateId).toBe('receipt-thermal');
 
     // Immediate inertial tail wheel event within cooldown must NOT skip a second frame.
     carousel?.dispatchEvent(
       new WheelEvent('wheel', { deltaX: 90, deltaY: 0, bubbles: true, cancelable: true }),
     );
-    expect(app.getState().templateId).toBe('marun-polka');
+    expect(app.getState().templateId).toBe('receipt-thermal');
 
     // Keyboard ArrowRight switches to the next frame when no sticker is selected.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-    expect(app.getState().templateId).toBe('matcha-polka');
+    expect(app.getState().templateId).toBe('y2k-aura');
 
     // Mobile 1-finger horizontal touch swipe advances cleanly without needing any button click.
     const makeTouchEvent = (type: string, x: number, y: number) => {
@@ -167,10 +167,10 @@ describe('BilikApp 3-step integration', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 500);
     root.querySelector<HTMLElement>('[data-carousel-peek="prev"]')?.click();
     nowSpy.mockRestore();
-    expect(app.getState().templateId).toBe('matcha-polka');
+    expect(app.getState().templateId).toBe('y2k-aura');
   });
 
-  it('switches Step 3 inspector tabs and supports vector + custom emoji stickers with Arrow nudge', async () => {
+  it('switches Step 3 inspector tabs and supports emoji stickers by category, custom input, and Arrow nudge', async () => {
     app = new BilikApp(root, {
       decodeFile: async (f) => makeMockDecodedImage(f.name),
     });
@@ -197,9 +197,19 @@ describe('BilikApp 3-step integration', () => {
     const twinSwitch = root.querySelector<HTMLButtonElement>('[data-action="toggle-twin-mirror"]');
     expect(twinSwitch?.getAttribute('aria-checked')).toBe('true');
 
-    // Add a vector bow sticker (default placement stays clear of middle title band).
-    root.querySelector<HTMLButtonElement>('[data-add-sticker="bow"]')?.click();
+    // Emoji-focused picker: 5 category pills, 12 emojis visible per category, and zero vector color swatches.
+    expect(root.querySelectorAll('[data-sticker-cat]')).toHaveLength(5);
+    expect(root.querySelectorAll('[data-add-emoji]')).toHaveLength(12);
+    expect(root.querySelector('[data-sticker-color]')).toBeNull();
+
+    // Switch emoji category to Lucu and pick Mochi Cat emoji.
+    root.querySelector<HTMLButtonElement>('[data-sticker-cat="lucu"]')?.click();
+    expect(root.querySelector<HTMLButtonElement>('[data-add-emoji="🐱"]')).not.toBeNull();
+
+    // Add a cute cat emoji sticker (default placement stays clear of middle title band).
+    root.querySelector<HTMLButtonElement>('[data-add-emoji="🐱"]')?.click();
     expect(app.getState().stickers).toHaveLength(1);
+    expect(app.getState().stickers[0]!.text).toBe('🐱');
     expect(app.getState().stickers[0]!.ny).toBeLessThan(0.44);
     const specPill = root.querySelector('.preview-spec-pill')?.textContent ?? '';
     expect(specPill.match(/1200/g)).toHaveLength(1);
@@ -216,6 +226,7 @@ describe('BilikApp 3-step integration', () => {
       new Event('submit', { cancelable: true }),
     );
     expect(app.getState().stickers).toHaveLength(2);
+    expect(app.getState().stickers[1]!.text).toBe('💖');
 
     // Clear all stickers.
     root.querySelector<HTMLButtonElement>('[data-action="clear-stickers"]')?.click();
