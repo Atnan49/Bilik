@@ -16,13 +16,13 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
 - **Kamera Langsung & Unggah Galeri (Bisa Dicampur):**
   - Hitung mundur (`3 dtk`, `5 dtk`, `Langsung`), sesi foto otomatis dengan jeda pose minimal `1.5 dtk` dan opsi batal (`Batalkan Sesi` / `Esc`), mirror WYSIWYG (otomatis nonaktif saat kamera belakang), screen flash, serta kontrol `Ulangi`, `Ganti`, dan `Hapus` per slot.
   - Unggah banyak foto sekaligus (drag-and-drop atau pemilih galeri) dengan validasi format gambar & batas `20 MB` per file.
-- **16 Template Bingkai Prosedural + Pratinjau Geser Kanan-Kiri Langsung:**
-  - `Box Polka`, `Marun Polka`, `Matcha Polka`, `Roll Film 35mm`, `Catur Retro`, `Garis Studio`, `Kartu Pos`, `Zine Editorial`, `Minimalis Galeri`, `Pita Coquette`, `Denim Jahit`, `Krom Y2K`, `Kelopak Sakura`, `Koran Vintage`, `Instan Klasik`, dan `Malam Berbintang`.
+- **16 Template Bingkai Kreatif + Pratinjau Geser Kanan-Kiri Langsung:**
+  - `Polka Klasik`, `Struk Kasir` (sobekan struk & barcode), `Aura Y2K Holo`, `Film 35mm` (light leak analog), `VHS Camcorder` (viewfinder REC), `OS Retro 98`, `Komik Pop-Art`, `Majalah Editorial`, `Pita Coquette` (jendela lengkung & pita satin), `Scrapbook Selotip` (washi tape), `Gingham Matcha`, `Arcade Neon 80s`, `Denim & Paku`, `Catur Pop Diner`, `Piringan Vinyl`, dan `Tarot Langit`.
   - Pengguna dapat langsung **menggeser kanan/kiri pada pratinjau hasil foto** dengan sentuh jari di HP maupun gestur dua jari di trackpad laptop (dengan bingkai sebelum/sesudah ikut mengintip, tanpa tombol panah) maupun melompat cepat lewat daftar tema, lengkap dengan garis bantu potong (`x = 600`), judul pita yang dapat diedit, dan sakelar cap tanggal (`DD.MM.YY`).
 - **4 Filter Foto Berbasis Piksel (`ImageData`):**
   - `Original`, `Flash Photobox` (default), `Film Hangat`, dan `Hitam Putih`, konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox tanpa bergantung pada `ctx.filter`.
-- **12 Stiker Vektor & Emoji Kustom:**
-  - Pita, Hati, Bunga, Ceri, Kupu-kupu, Mahkota, Kilau, Bintang, Awan, Kacamata, stempel `XOXO` dan `BESTIE` dalam 6 warna pilihan, ditambah input emoji/teks singkat kustom.
+- **60 Stiker Emoji Terkurasi & Input Emoji Keyboard:**
+  - 5 kategori emoji (`Populer`, `Lucu`, `Gaya`, `Cinta`, `Pesta`) dengan 12 pilihan per kategori, ditambah input emoji/teks singkat langsung dari keyboard HP atau laptop.
   - Mendukung geser sentuh/tetikus (`Pointer Events`), ubah ukuran, putar, duplikat, hapus, geser halus dengan tombol panah keyboard, serta opsi `Duplikat stiker ke 2 strip` pada layout `Double Strip 4 Kembar`.
 - **Kompatibel Apple WebKit / iOS Safari:**
   - `<video playsinline muted autoplay>`, tata letak `100dvh` + `env(safe-area-inset-bottom)`, ekspor `navigator.share({ files })` untuk simpan langsung ke iPhone Photos (dengan fallback salin ke clipboard di desktop), dan pembersihan memori `ImageBitmap.close()` / `URL.revokeObjectURL()`.
@@ -39,7 +39,7 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
 | `src/layouts.ts` | Geometri 300 DPI untuk 6 layout dan kalkulasi cover-crop anti-distorsi |
 | `src/filters.ts` | Transformasi piksel `ImageData` deterministik untuk 4 filter + parameter vignette |
 | `src/templates.ts` | Pelukis prosedural Canvas 2D untuk 16 bingkai + garis bantu potong 4R |
-| `src/stickers.ts` | 12 bentuk vektor Canvas 2D, stiker emoji/teks, hit-testing, clamp, dan twin-mirror |
+| `src/stickers.ts` | 60 stiker emoji 5 kategori, render 300 DPI, hit-testing, clamp, dan twin-mirror |
 | `src/renderer.ts` | Kompositor cetak 300 DPI, thumbnail filter langsung, dan strip demo prosedural |
 | `src/state.ts` | Mesin status sesi murni (pindah layout aman, cursor slot wrap-around, CRUD stiker) |
 | `src/media.ts` | Validasi file gambar (`<= 20 MB`), dekoder EXIF-safe, dan pelepasan resource |

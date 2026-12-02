@@ -1,12 +1,11 @@
 import { getLayout } from './layouts';
-import { clampStickerCoord, STICKER_COLORS } from './stickers';
+import { clampStickerCoord } from './stickers';
 import type {
   AppState,
   CameraTimerSeconds,
   LayoutId,
   PhotoSlot,
   StickerItem,
-  StickerKind,
 } from './types';
 
 let stickerCounter = 0;
@@ -48,7 +47,6 @@ export function createInitialState(): AppState {
     showDate: true,
     stickers: [],
     selectedStickerId: null,
-    stickerColor: STICKER_COLORS[0]!.hex,
     mirrorStickersOnTwin: true,
   };
 }
@@ -172,11 +170,10 @@ function sliceStickerText(raw: string): string {
   return Array.from(raw.trim()).slice(0, 12).join('');
 }
 
-export function addSticker(
-  state: AppState,
-  kind: StickerKind,
-  customText?: string,
-): AppState {
+export function addSticker(state: AppState, rawText: string): AppState {
+  const text = sliceStickerText(rawText);
+  if (!text) return state;
+
   const layout = getLayout(state.layoutId);
   const idx = state.stickers.length;
   const baseX = layout.duplicateHalf
@@ -186,13 +183,11 @@ export function addSticker(
 
   const item: StickerItem = {
     id: nextStickerId(),
-    kind,
+    text,
     nx: clampStickerCoord(baseX),
     ny: clampStickerCoord(baseY),
     scale: 1,
     rotation: 0,
-    color: state.stickerColor,
-    ...(kind === 'custom-text' ? { customText: sliceStickerText(customText ?? '') } : {}),
   };
 
   return {
@@ -205,7 +200,7 @@ export function addSticker(
 export function updateSticker(
   state: AppState,
   id: string,
-  patch: Partial<Pick<StickerItem, 'nx' | 'ny' | 'scale' | 'rotation' | 'color' | 'customText'>>,
+  patch: Partial<Pick<StickerItem, 'nx' | 'ny' | 'scale' | 'rotation' | 'text'>>,
 ): AppState {
   let changed = false;
   const stickers = state.stickers.map((item) => {
@@ -217,10 +212,7 @@ export function updateSticker(
       ...(patch.ny !== undefined ? { ny: clampStickerCoord(patch.ny) } : {}),
       ...(patch.scale !== undefined ? { scale: clampScale(patch.scale) } : {}),
       ...(patch.rotation !== undefined ? { rotation: clampRotation(patch.rotation) } : {}),
-      ...(patch.color !== undefined ? { color: patch.color } : {}),
-      ...(patch.customText !== undefined
-        ? { customText: sliceStickerText(patch.customText) }
-        : {}),
+      ...(patch.text !== undefined ? { text: sliceStickerText(patch.text) } : {}),
     };
   });
 

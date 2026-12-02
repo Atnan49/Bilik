@@ -8,38 +8,25 @@ export type LayoutId =
 
 export type TemplateId =
   | 'box-polka'
-  | 'marun-polka'
-  | 'matcha-polka'
+  | 'receipt-thermal'
+  | 'y2k-aura'
   | 'film-35mm'
-  | 'checker-retro'
-  | 'garis-studio'
-  | 'kartu-pos'
-  | 'zine-editorial'
-  | 'minimal-galeri'
+  | 'vhs-camcorder'
+  | 'retro-os'
+  | 'comic-pop'
+  | 'magazine-cover'
   | 'coquette-lace'
-  | 'denim-stitch'
-  | 'y2k-chrome'
-  | 'sakura-petal'
-  | 'kertas-koran'
-  | 'polaroid-krem'
-  | 'midnight-star';
+  | 'scrapbook-tape'
+  | 'gingham-matcha'
+  | 'arcade-neon'
+  | 'denim-rivets'
+  | 'diner-checker'
+  | 'vinyl-sleeve'
+  | 'tarot-night';
 
 export type FilterId = 'original' | 'flash' | 'warm' | 'bw';
 
-export type StickerKind =
-  | 'bow'
-  | 'heart'
-  | 'flower'
-  | 'cherry'
-  | 'butterfly'
-  | 'crown'
-  | 'sparkle'
-  | 'star'
-  | 'cloud'
-  | 'glasses'
-  | 'stamp-xoxo'
-  | 'stamp-bestie'
-  | 'custom-text';
+export type StickerCategoryId = 'populer' | 'lucu' | 'gaya' | 'cinta' | 'pesta';
 
 export type StepId = 'landing' | 'layout' | 'capture' | 'editor';
 export type CaptureMode = 'camera' | 'upload';
@@ -89,19 +76,21 @@ export interface TemplateSpec {
   readonly swatchSecondary: string;
   readonly style:
     | 'polka'
-    | 'film'
-    | 'checker'
-    | 'stripe'
-    | 'postcard'
-    | 'zine'
-    | 'minimal'
-    | 'coquette'
-    | 'denim'
+    | 'receipt'
     | 'y2k'
-    | 'sakura'
-    | 'newspaper'
-    | 'polaroid'
-    | 'midnight';
+    | 'film'
+    | 'vhs'
+    | 'retro-os'
+    | 'comic'
+    | 'magazine'
+    | 'coquette'
+    | 'scrapbook'
+    | 'gingham'
+    | 'arcade'
+    | 'denim'
+    | 'checker'
+    | 'vinyl'
+    | 'tarot';
 }
 
 export interface FilterSpec {
@@ -126,15 +115,14 @@ export interface PhotoSlot {
 
 export interface StickerItem {
   readonly id: string;
-  readonly kind: StickerKind;
+  /** Emoji glyph(s) or short custom sticker text (max 12 codepoints). */
+  readonly text: string;
   /** Normalized horizontal center in [0.04, 0.96] relative to canvas width. */
   readonly nx: number;
   /** Normalized vertical center in [0.04, 0.96] relative to canvas height. */
   readonly ny: number;
   readonly scale: number;
   readonly rotation: number;
-  readonly color: string;
-  readonly customText?: string;
 }
 
 export interface AppState {
@@ -154,6 +142,5 @@ export interface AppState {
   readonly showDate: boolean;
   readonly stickers: readonly StickerItem[];
   readonly selectedStickerId: string | null;
-  readonly stickerColor: string;
   readonly mirrorStickersOnTwin: boolean;
 }
