@@ -10,14 +10,15 @@
 - **Privasi:** 100% browser-local. Foto kamera maupun galeri diproses di memori browser dengan HTML5 Canvas 2D dan tidak pernah diunggah ke server eksternal.
 
 ## Fitur Utama
-- **5 Format Cetak 300 DPI:**
+- **6 Format Cetak 300 DPI:**
   1. Double Strip 4R (8 Foto) - 1200 x 1800 px (siap cetak 4R 10 x 15 cm)
   2. Double Strip 4 Kembar - 1200 x 1800 px (4 pose diduplikat kiri-kanan untuk dipotong dua)
   3. Single Strip 4-Cut - 600 x 1800 px (4 pose klasik)
   4. Single Strip 3-Cut - 600 x 1800 px (3 pose lebih lega)
   5. Grid 2x2 Kartu 4R - 1200 x 1800 px (4 foto besar bergaya kartu pos)
+  6. Grid 2x3 Kartu 4R - 1200 x 1800 px (6 foto rapi dalam satu lembar 4R)
 - **Kamera Langsung & Unggah Galeri:** Mendukung kamera depan/belakang, timer 3 dtk / 5 dtk / Langsung, sesi otomatis dengan opsi batal (Esc), mirror WYSIWYG, screen flash, serta mencampur foto kamera dengan unggahan galeri dalam satu sesi.
-- **8 Template Bingkai Prosedural (Canvas 2D):** Box Polka, Marun Polka, Roll Film 35mm, Catur Retro, Garis Studio, Kartu Pos, Zine Editorial, dan Minimalis Galeri dengan judul pita kustom dan cap tanggal.
+- **16 Template Bingkai Prosedural (Pratinjau Geser Kanan-Kiri Langsung):** Box Polka, Marun Polka, Matcha Polka, Roll Film 35mm, Catur Retro, Garis Studio, Kartu Pos, Zine Editorial, Minimalis Galeri, Pita Coquette, Denim Jahit, Krom Y2K, Kelopak Sakura, Koran Vintage, Instan Klasik, dan Malam Berbintang dengan judul pita kustom dan cap tanggal.
 - **4 Filter Piksel Deterministik (ImageData):** Original, Flash Photobox, Film Hangat, dan Hitam Putih yang konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox.
 - **12 Stiker Vektor & Emoji Kustom:** Pita, Hati, Bunga, Ceri, Kupu-kupu, Mahkota, Kilau, Bintang, Awan, Kacamata, stempel XOXO dan BESTIE, ditambah input emoji/teks singkat dengan kontrol geser sentuh, ukuran, putar, warna, duplikat, dan cermin otomatis untuk strip kembar.
 - **Kompatibilitas iPhone Safari & Apple WebKit:** Mendukung `<video playsinline muted autoplay>`, layout `100dvh` + safe-area inset, serta Web Share API (`navigator.share({ files })`) untuk langsung menyimpan PNG 300 DPI ke aplikasi Photos iPhone.

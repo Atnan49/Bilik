@@ -6,18 +6,19 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
 
 ## Fitur Utama
 
-- **5 Format Layout Cetak (300 DPI):**
+- **6 Format Layout Cetak (300 DPI):**
   - `Double Strip 4R (8 Foto)` (`1200 x 1800 px`, 8 pose unik dengan pita judul di tengah)
   - `Double Strip 4 Kembar` (`1200 x 1800 px`, 4 pose diduplikat kiri-kanan untuk dipotong dua)
   - `Single Strip 4-Cut` (`600 x 1800 px`, 4 pose klasik)
   - `Single Strip 3-Cut` (`600 x 1800 px`, 3 pose lebih tinggi)
   - `Grid 2x2 Kartu 4R` (`1200 x 1800 px`, 4 foto besar gaya kartu pos)
+  - `Grid 2x3 Kartu 4R` (`1200 x 1800 px`, 6 pose rapi dalam satu lembar 4R)
 - **Kamera Langsung & Unggah Galeri (Bisa Dicampur):**
   - Hitung mundur (`3 dtk`, `5 dtk`, `Langsung`), sesi foto otomatis dengan jeda pose minimal `1.5 dtk` dan opsi batal (`Batalkan Sesi` / `Esc`), mirror WYSIWYG (otomatis nonaktif saat kamera belakang), screen flash, serta kontrol `Ulangi`, `Ganti`, dan `Hapus` per slot.
   - Unggah banyak foto sekaligus (drag-and-drop atau pemilih galeri) dengan validasi format gambar & batas `20 MB` per file.
-- **8 Template Bingkai Prosedural (HTML5 Canvas 2D):**
-  - `Box Polka`, `Marun Polka`, `Roll Film 35mm`, `Catur Retro`, `Garis Studio`, `Kartu Pos`, `Zine Editorial`, dan `Minimalis Galeri`.
-  - Dilengkapi garis bantu potong (`x = 600`) pada template double-strip latar seragam, judul pita yang dapat diedit (maksimal 28 karakter), dan sakelar cap tanggal (`DD.MM.YY`).
+- **16 Template Bingkai Prosedural + Pratinjau Geser Kanan-Kiri Langsung:**
+  - `Box Polka`, `Marun Polka`, `Matcha Polka`, `Roll Film 35mm`, `Catur Retro`, `Garis Studio`, `Kartu Pos`, `Zine Editorial`, `Minimalis Galeri`, `Pita Coquette`, `Denim Jahit`, `Krom Y2K`, `Kelopak Sakura`, `Koran Vintage`, `Instan Klasik`, dan `Malam Berbintang`.
+  - Pengguna dapat langsung **menggeser kanan/kiri pada pratinjau hasil foto** dengan sentuh jari di HP maupun gestur dua jari di trackpad laptop (dengan bingkai sebelum/sesudah ikut mengintip, tanpa tombol panah) maupun melompat cepat lewat daftar tema, lengkap dengan garis bantu potong (`x = 600`), judul pita yang dapat diedit, dan sakelar cap tanggal (`DD.MM.YY`).
 - **4 Filter Foto Berbasis Piksel (`ImageData`):**
   - `Original`, `Flash Photobox` (default), `Film Hangat`, dan `Hitam Putih`, konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox tanpa bergantung pada `ctx.filter`.
 - **12 Stiker Vektor & Emoji Kustom:**
@@ -28,16 +29,16 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
 
 ## Arsitektur & Stack
 
-- **Runtime Dependencies:** `0` (nol dependensi runtime, bundle gzip ~29 kB)
+- **Runtime Dependencies:** `0` (nol dependensi runtime, bundle gzip ~31 kB)
 - **Tooling:** Vite 6, TypeScript 5 (`strict: true`), Vitest 3 + jsdom, GitHub Actions CI
 - **Hosting:** Static build (`dist/`) siap deploy di Vercel
 
 | File | Tanggung Jawab |
 | --- | --- |
 | `src/types.ts` | Definisi tipe domain bersama (`LayoutSpec`, `TemplateSpec`, `StickerItem`, `AppState`) |
-| `src/layouts.ts` | Geometri 300 DPI untuk 5 layout dan kalkulasi cover-crop anti-distorsi |
+| `src/layouts.ts` | Geometri 300 DPI untuk 6 layout dan kalkulasi cover-crop anti-distorsi |
 | `src/filters.ts` | Transformasi piksel `ImageData` deterministik untuk 4 filter + parameter vignette |
-| `src/templates.ts` | Pelukis prosedural Canvas 2D untuk 8 bingkai + garis bantu potong 4R |
+| `src/templates.ts` | Pelukis prosedural Canvas 2D untuk 16 bingkai + garis bantu potong 4R |
 | `src/stickers.ts` | 12 bentuk vektor Canvas 2D, stiker emoji/teks, hit-testing, clamp, dan twin-mirror |
 | `src/renderer.ts` | Kompositor cetak 300 DPI, thumbnail filter langsung, dan strip demo prosedural |
 | `src/state.ts` | Mesin status sesi murni (pindah layout aman, cursor slot wrap-around, CRUD stiker) |

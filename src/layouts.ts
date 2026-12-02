@@ -118,6 +118,28 @@ export const LAYOUTS: readonly LayoutSpec[] = [
     ],
     titleBands: [{ x: 0, y: 1396, width: 1200, height: 404, column: 0 }],
   },
+  {
+    id: 'grid-2x3',
+    name: 'Grid 2x3 Kartu 4R',
+    shortLabel: 'Grid 2x3 (6 Foto)',
+    description: 'Enam pose dalam satu lembar 4R rapi, pas untuk sesi beramai-ramai.',
+    sizeLabel: '1200 x 1800 px (4R)',
+    slotCount: 6,
+    canvasWidth: 1200,
+    canvasHeight: 1800,
+    slotAspect: 520 / 410,
+    isDoubleStrip: false,
+    duplicateHalf: false,
+    slots: [
+      { x: 64, y: 64, width: 520, height: 410, sourceIndex: 0, column: 0 },
+      { x: 616, y: 64, width: 520, height: 410, sourceIndex: 1, column: 0 },
+      { x: 64, y: 506, width: 520, height: 410, sourceIndex: 2, column: 0 },
+      { x: 616, y: 506, width: 520, height: 410, sourceIndex: 3, column: 0 },
+      { x: 64, y: 948, width: 520, height: 410, sourceIndex: 4, column: 0 },
+      { x: 616, y: 948, width: 520, height: 410, sourceIndex: 5, column: 0 },
+    ],
+    titleBands: [{ x: 0, y: 1388, width: 1200, height: 412, column: 0 }],
+  },
 ];
 
 export function getLayout(id: LayoutId): LayoutSpec {
