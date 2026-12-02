@@ -3,17 +3,26 @@ export type LayoutId =
   | 'double-4-twin'
   | 'single-4'
   | 'single-3'
-  | 'grid-2x2';
+  | 'grid-2x2'
+  | 'grid-2x3';
 
 export type TemplateId =
   | 'box-polka'
   | 'marun-polka'
+  | 'matcha-polka'
   | 'film-35mm'
   | 'checker-retro'
   | 'garis-studio'
   | 'kartu-pos'
   | 'zine-editorial'
-  | 'minimal-galeri';
+  | 'minimal-galeri'
+  | 'coquette-lace'
+  | 'denim-stitch'
+  | 'y2k-chrome'
+  | 'sakura-petal'
+  | 'kertas-koran'
+  | 'polaroid-krem'
+  | 'midnight-star';
 
 export type FilterId = 'original' | 'flash' | 'warm' | 'bw';
 
@@ -78,7 +87,21 @@ export interface TemplateSpec {
   readonly subtitle: string;
   readonly swatchPrimary: string;
   readonly swatchSecondary: string;
-  readonly style: 'polka' | 'film' | 'checker' | 'stripe' | 'postcard' | 'zine' | 'minimal';
+  readonly style:
+    | 'polka'
+    | 'film'
+    | 'checker'
+    | 'stripe'
+    | 'postcard'
+    | 'zine'
+    | 'minimal'
+    | 'coquette'
+    | 'denim'
+    | 'y2k'
+    | 'sakura'
+    | 'newspaper'
+    | 'polaroid'
+    | 'midnight';
 }
 
 export interface FilterSpec {
