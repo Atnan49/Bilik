@@ -35,6 +35,7 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
     moveTo: record('moveTo'),
     lineTo: record('lineTo'),
     arc: record('arc'),
+    ellipse: record('ellipse'),
     rect: record('rect'),
     roundRect: record('roundRect'),
     fill: record('fill'),
@@ -43,23 +44,35 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
     strokeRect: record('strokeRect'),
     fillText: record('fillText'),
     setLineDash: record('setLineDash'),
+    translate: record('translate'),
+    rotate: record('rotate'),
+    scale: record('scale'),
+    createLinearGradient: () => ({ addColorStop: record('addColorStop') }),
     measureText: (text: string) => ({ width: text.length * 24 }),
   };
 
   return { ctx: mock as unknown as CanvasRenderingContext2D, calls };
 }
 
-describe('8 procedural Canvas 2D frame templates', () => {
-  it('registers all 8 distinct frame templates in spec order', () => {
+describe('16 procedural Canvas 2D frame templates', () => {
+  it('registers all 16 distinct frame templates in catalog order', () => {
     expect(TEMPLATES.map((t) => t.id)).toEqual([
       'box-polka',
       'marun-polka',
+      'matcha-polka',
       'film-35mm',
       'checker-retro',
       'garis-studio',
       'kartu-pos',
       'zine-editorial',
       'minimal-galeri',
+      'coquette-lace',
+      'denim-stitch',
+      'y2k-chrome',
+      'sakura-petal',
+      'kertas-koran',
+      'polaroid-krem',
+      'midnight-star',
     ]);
   });
 

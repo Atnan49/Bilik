@@ -13,6 +13,7 @@ import {
   createDemoSampleStrip,
   renderBaseStripToCanvas,
   renderFilterThumbnail,
+  renderScaledStripToCanvas,
   renderStripToCanvas,
 } from './renderer';
 import {
@@ -36,7 +37,7 @@ import {
   STICKER_CATALOG,
   STICKER_COLORS,
 } from './stickers';
-import { getTemplate, TEMPLATES } from './templates';
+import { getAdjacentTemplateIds, getTemplate, TEMPLATES } from './templates';
 import type {
   AppState,
   CameraTimerSeconds,
@@ -68,6 +69,7 @@ const DEMO_TEMPLATE_BY_LAYOUT: Record<LayoutId, TemplateId> = {
   'single-4': 'film-35mm',
   'single-3': 'garis-studio',
   'grid-2x2': 'kartu-pos',
+  'grid-2x3': 'coquette-lace',
 };
 
 function formatDateStamp(now = new Date()): string {
@@ -131,6 +133,7 @@ export class BilikApp {
   private landingLayoutId: LayoutId = 'double-8';
   private demoCache = new Map<string, HTMLCanvasElement>();
   private filterThumbCache: { photoId: string; thumbs: Record<FilterId, string> } | null = null;
+  private filteredSlotCache = new Map<string, HTMLCanvasElement>();
   private basePrintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
 
   private dragState: {
@@ -141,6 +144,27 @@ export class BilikApp {
     startPointerNx: number;
     startPointerNy: number;
   } | null = null;
+
+  private swipeState: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    active: boolean;
+    dx: number;
+  } | null = null;
+
+  private touchSwipeState: {
+    touchId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    active: boolean;
+    dx: number;
+  } | null = null;
+
+  private wheelResetTimer: number | null = null;
+  private suppressPeekClickUntil = 0;
 
   private singleSlotReplaceIndex: number | null = null;
 
@@ -177,10 +201,22 @@ export class BilikApp {
     this.renderCurrentStep();
   }
 
+  private clearCarouselGestureState(): void {
+    this.dragState = null;
+    this.swipeState = null;
+    this.touchSwipeState = null;
+    this.suppressPeekClickUntil = 0;
+    if (this.wheelResetTimer !== null) {
+      window.clearTimeout(this.wheelResetTimer);
+      this.wheelResetTimer = null;
+    }
+  }
+
   destroy(): void {
     this.cancelRunningSession();
     this.stopCamera();
     this.disconnectRevealObserver();
+    this.clearCarouselGestureState();
     if (this.rafRenderId !== null) {
       cancelAnimationFrame(this.rafRenderId);
       this.rafRenderId = null;
@@ -190,6 +226,7 @@ export class BilikApp {
       this.toastTimer = null;
     }
     disposePhotoSlots(this.state.slots);
+    this.filteredSlotCache.clear();
     window.removeEventListener('keydown', this.onKeyDownBound);
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
     window.removeEventListener('pagehide', this.onPageHideBound);
@@ -243,6 +280,10 @@ export class BilikApp {
     if (this.state.step === 'capture' && step !== 'capture') {
       this.cancelRunningSession();
       this.stopCamera();
+    }
+
+    if (this.state.step === 'editor' && step !== 'editor') {
+      this.clearCarouselGestureState();
     }
 
     this.uploadFeedback = null;
@@ -326,6 +367,7 @@ export class BilikApp {
     const { state: cleared, removedSlots } = clearAllSlots(this.state);
     disposePhotoSlots(removedSlots);
     this.filterThumbCache = null;
+    this.filteredSlotCache.clear();
     this.basePrintCache = null;
     this.uploadFeedback = null;
     this.state = {
@@ -678,7 +720,7 @@ export class BilikApp {
                   </div>
                 </div>
 
-                <div class="atelier-ledger" role="group" aria-label="Daftar delapan bingkai Bilik">
+                <div class="atelier-ledger" role="group" aria-label="Daftar enam belas bingkai Bilik">
                   ${TEMPLATES.map(
                     (tpl, i) => `
                       <button
@@ -1871,6 +1913,8 @@ export class BilikApp {
 
   private renderStep3(): void {
     const layout = getLayout(this.state.layoutId);
+    const activeTpl = getTemplate(this.state.templateId);
+    const adj = getAdjacentTemplateIds(this.state.templateId);
     const canShare = canUseWebShareFiles();
     const stickerCount = this.state.stickers.length;
 
@@ -1892,26 +1936,73 @@ export class BilikApp {
           </header>
 
           <main class="editor-grid">
-            <section class="preview-stage-card" aria-label="Pratinjau strip foto">
-              <span class="preview-spec-pill">
-                ${escapeHtml(layout.sizeLabel)} / PNG 300 DPI
-              </span>
-              <div class="preview-canvas-wrap">
-                <canvas
-                  class="preview-canvas ${
-                    stickerCount > 0 ? 'preview-canvas--has-stickers' : ''
-                  }"
-                  data-preview-canvas
-                  width="${layout.canvasWidth}"
-                  height="${layout.canvasHeight}"
-                  aria-label="Pratinjau hasil cetak photobooth"
-                ></canvas>
+            <section class="preview-stage-card" aria-label="Pratinjau dan geser pilihan bingkai foto">
+              <div class="preview-top-row">
+                <span class="preview-spec-pill">
+                  ${escapeHtml(layout.sizeLabel)} / PNG 300 DPI
+                </span>
+                <span class="preview-count-pill" data-carousel-counter>
+                  ${adj.index + 1} / ${adj.total}
+                </span>
               </div>
+
+              <div
+                class="frame-carousel-viewport"
+                data-frame-carousel
+                aria-label="Geser kanan atau kiri dengan jari atau trackpad untuk mengganti desain bingkai"
+              >
+                <div class="frame-carousel-track" data-carousel-track>
+                  <div
+                    role="button"
+                    tabindex="0"
+                    class="carousel-peek carousel-peek--prev"
+                    data-carousel-peek="prev"
+                    aria-label="Bingkai sebelumnya"
+                  >
+                    <canvas class="carousel-peek-canvas" data-carousel-prev aria-hidden="true"></canvas>
+                  </div>
+
+                  <div class="carousel-active-slot" data-carousel-active>
+                    <canvas
+                      class="preview-canvas ${
+                        stickerCount > 0 ? 'preview-canvas--has-stickers' : ''
+                      }"
+                      data-preview-canvas
+                      width="${layout.canvasWidth}"
+                      height="${layout.canvasHeight}"
+                      aria-label="Pratinjau hasil cetak photobooth dengan bingkai ${escapeHtml(activeTpl.name)}"
+                    ></canvas>
+                  </div>
+
+                  <div
+                    role="button"
+                    tabindex="0"
+                    class="carousel-peek carousel-peek--next"
+                    data-carousel-peek="next"
+                    aria-label="Bingkai berikutnya"
+                  >
+                    <canvas class="carousel-peek-canvas" data-carousel-next aria-hidden="true"></canvas>
+                  </div>
+                </div>
+              </div>
+
+              <div class="carousel-meta-bar">
+                <div class="carousel-meta">
+                  <strong class="carousel-tpl-title" data-carousel-title>${escapeHtml(activeTpl.name)}</strong>
+                  <span class="carousel-tpl-sub" data-carousel-sub>${escapeHtml(activeTpl.subtitle)}</span>
+                </div>
+                <span class="carousel-gesture-cue" aria-hidden="true">
+                  <span class="carousel-gesture-line"></span>
+                  <span>Geser jari / trackpad</span>
+                  <span class="carousel-gesture-line"></span>
+                </span>
+              </div>
+
               <p class="preview-caption" data-preview-caption>
                 ${
                   stickerCount > 0
-                    ? 'Geser stiker langsung pada pratinjau. Ring seleksi tidak ikut tercetak pada hasil PNG.'
-                    : 'Diproses 100% lokal di browser. Siap cetak 300 DPI tanpa menurunkan resolusi.'
+                    ? 'Geser stiker di atas foto, atau usap kanan/kiri dengan jari atau trackpad untuk ganti bingkai.'
+                    : 'Usap kanan atau kiri pakai jari di HP maupun dua jari di trackpad laptop untuk mencoba 16 bingkai.'
                 }
               </p>
             </section>
@@ -2010,8 +2101,8 @@ export class BilikApp {
     if (caption) {
       caption.textContent =
         stickerCount > 0
-          ? 'Geser stiker langsung pada pratinjau. Ring seleksi tidak ikut tercetak pada hasil PNG.'
-          : 'Diproses 100% lokal di browser. Siap cetak 300 DPI tanpa menurunkan resolusi.';
+          ? 'Geser stiker di atas foto, atau usap kanan/kiri dengan jari atau trackpad untuk ganti bingkai.'
+          : 'Usap kanan atau kiri pakai jari di HP maupun dua jari di trackpad laptop untuk mencoba 16 bingkai.';
     }
 
     if (this.state.editorTab === 'frame') {
@@ -2084,10 +2175,8 @@ export class BilikApp {
       panel.querySelectorAll<HTMLButtonElement>('[data-template-id]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.templateId as TemplateId | undefined;
-          if (!id) return;
-          this.state = { ...this.state, templateId: id };
-          this.renderEditorTabPanel();
-          this.scheduleCanvasRender();
+          if (!id || id === this.state.templateId) return;
+          this.selectTemplateWithSync(id, null);
         });
       });
 
@@ -2399,10 +2488,76 @@ export class BilikApp {
     this.restoreFocusSelector(focusSel);
   }
 
+  private syncCarouselMeta(): void {
+    const activeTpl = getTemplate(this.state.templateId);
+    const adj = getAdjacentTemplateIds(this.state.templateId);
+
+    const titleEl = this.root.querySelector<HTMLElement>('[data-carousel-title]');
+    if (titleEl) titleEl.textContent = activeTpl.name;
+    const subEl = this.root.querySelector<HTMLElement>('[data-carousel-sub]');
+    if (subEl) subEl.textContent = activeTpl.subtitle;
+    const countEl = this.root.querySelector<HTMLElement>('[data-carousel-counter]');
+    if (countEl) countEl.textContent = `${adj.index + 1} / ${adj.total}`;
+
+    const previewCanvas = this.root.querySelector<HTMLCanvasElement>('[data-preview-canvas]');
+    if (previewCanvas) {
+      previewCanvas.setAttribute(
+        'aria-label',
+        `Pratinjau hasil cetak photobooth dengan bingkai ${activeTpl.name}`,
+      );
+    }
+
+    if (this.state.editorTab === 'frame') {
+      const valueEl = this.root.querySelector<HTMLElement>('.inspector-section-value');
+      if (valueEl) valueEl.textContent = activeTpl.name;
+      this.root.querySelectorAll<HTMLButtonElement>('[data-template-id]').forEach((btn) => {
+        const isCurrent = btn.dataset.templateId === this.state.templateId;
+        btn.setAttribute('aria-pressed', String(isCurrent));
+        if (isCurrent && typeof btn.scrollIntoView === 'function') {
+          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      });
+    }
+  }
+
+  private selectTemplateWithSync(id: TemplateId, slideDir: 'left' | 'right' | null): void {
+    this.state = { ...this.state, templateId: id };
+    this.syncCarouselMeta();
+    this.scheduleCanvasRender();
+
+    const activeSlot = this.root.querySelector<HTMLElement>('[data-carousel-active]');
+    if (activeSlot && slideDir) {
+      activeSlot.classList.remove('carousel-enter-left', 'carousel-enter-right');
+      // Force reflow so rapid swipes replay the crisp directional slide transition cleanly.
+      void activeSlot.offsetWidth;
+      activeSlot.classList.add(slideDir === 'right' ? 'carousel-enter-right' : 'carousel-enter-left');
+    }
+  }
+
+  private stepTemplate(delta: -1 | 1): void {
+    const adj = getAdjacentTemplateIds(this.state.templateId);
+    const nextId = delta > 0 ? adj.next : adj.prev;
+    this.selectTemplateWithSync(nextId, delta > 0 ? 'right' : 'left');
+  }
+
   private bindStep3ShellEvents(): void {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="back-capture"]')
       ?.addEventListener('click', () => this.goToStep('capture'));
+
+    this.root.querySelectorAll<HTMLElement>('[data-carousel-peek]').forEach((el) => {
+      const dir: -1 | 1 = el.dataset.carouselPeek === 'prev' ? -1 : 1;
+      el.addEventListener('click', () => {
+        if (Date.now() < this.suppressPeekClickUntil) return;
+        this.stepTemplate(dir);
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          this.stepTemplate(dir);
+        }
+      });
+    });
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-editor-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2428,27 +2583,33 @@ export class BilikApp {
       .querySelector<HTMLButtonElement>('[data-action="new-session"]')
       ?.addEventListener('click', () => this.handleResetSession());
 
+    const carousel = this.root.querySelector<HTMLElement>('[data-frame-carousel]');
     const canvas = this.root.querySelector<HTMLCanvasElement>('[data-preview-canvas]');
-    if (canvas) {
-      this.bindCanvasStickerPointer(canvas);
+    if (carousel && canvas) {
+      this.bindCarouselAndStickerPointers(carousel, canvas);
     }
   }
 
-  private bindCanvasStickerPointer(canvas: HTMLCanvasElement): void {
-    const getNormalizedPos = (e: PointerEvent): { nx: number; ny: number } | null => {
+  private bindCarouselAndStickerPointers(carousel: HTMLElement, canvas: HTMLCanvasElement): void {
+    const track = carousel.querySelector<HTMLElement>('[data-carousel-track]');
+    this.clearCarouselGestureState();
+
+    const getNormalizedPosFromClient = (
+      clientX: number,
+      clientY: number,
+    ): { nx: number; ny: number } | null => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
       return {
-        nx: (e.clientX - rect.left) / rect.width,
-        ny: (e.clientY - rect.top) / rect.height,
+        nx: (clientX - rect.left) / rect.width,
+        ny: (clientY - rect.top) / rect.height,
       };
     };
 
-    canvas.addEventListener('pointerdown', (e) => {
-      if (this.state.stickers.length === 0) return;
-      const pos = getNormalizedPos(e);
-      if (!pos) return;
-
+    const hitTestStickerAt = (clientX: number, clientY: number) => {
+      if (this.state.stickers.length === 0) return null;
+      const pos = getNormalizedPosFromClient(clientX, clientY);
+      if (!pos) return null;
       const layout = getLayout(this.state.layoutId);
       const hit = hitTestStickerInstance(
         this.state.stickers,
@@ -2457,66 +2618,290 @@ export class BilikApp {
         pos.ny,
         this.state.mirrorStickersOnTwin,
       );
+      return hit ? { hit, pos } : null;
+    };
 
-      if (!hit) {
-        if (this.state.selectedStickerId !== null) {
-          this.state = { ...this.state, selectedStickerId: null };
-          if (this.state.editorTab === 'sticker') this.renderEditorTabPanel();
+    const resetTrackOffset = () => {
+      if (!track) return;
+      track.classList.remove('frame-carousel-track--dragging');
+      track.style.transform = '';
+    };
+
+    // 1. Two-finger laptop trackpad horizontal swipe (and Shift + mouse wheel) anywhere over the preview stage.
+    const wheelTarget = carousel.closest<HTMLElement>('.preview-stage-card') ?? carousel;
+    let wheelAccumX = 0;
+    let wheelLockedUntil = 0;
+
+    wheelTarget.addEventListener(
+      'wheel',
+      (e) => {
+        const absX = Math.abs(e.deltaX);
+        const absY = Math.abs(e.deltaY);
+        let rawDelta = 0;
+        if (absX > absY && absX > 0) {
+          rawDelta = e.deltaX;
+        } else if (e.shiftKey && absY > 0) {
+          rawDelta = e.deltaY;
+        } else {
+          return;
+        }
+
+        // Prevent accidental browser Back/Forward history navigation on horizontal trackpad swipes.
+        e.preventDefault();
+
+        const unitScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+        const delta = rawDelta * unitScale;
+
+        if (this.wheelResetTimer !== null) {
+          window.clearTimeout(this.wheelResetTimer);
+        }
+        this.wheelResetTimer = window.setTimeout(() => {
+          wheelAccumX = 0;
+          this.wheelResetTimer = null;
+          if (!this.swipeState?.active && !this.touchSwipeState?.active) {
+            resetTrackOffset();
+          }
+        }, 160);
+
+        const now = Date.now();
+        if (now < wheelLockedUntil) {
+          return;
+        }
+
+        wheelAccumX += delta;
+
+        if (track) {
+          const previewShift = Math.max(-72, Math.min(72, -wheelAccumX * 0.65));
+          track.classList.add('frame-carousel-track--dragging');
+          track.style.transform = `translate3d(${previewShift}px, 0, 0)`;
+        }
+
+        if (Math.abs(wheelAccumX) >= 46) {
+          const stepDir: -1 | 1 = wheelAccumX > 0 ? 1 : -1;
+          wheelAccumX = 0;
+          // Gate trackpad inertial coasting so one deliberate flick advances cleanly by one frame.
+          wheelLockedUntil = now + 320;
+          resetTrackOffset();
+          this.stepTemplate(stepDir);
+        }
+      },
+      { passive: false },
+    );
+
+    // 2. Native mobile 1-finger touch swipe (reliable on iOS Safari & Android while keeping vertical page scroll).
+    carousel.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1 || this.dragState) return;
+        const touch = e.touches[0];
+        if (!touch) return;
+
+        // Yield to sticker dragging when finger lands directly on a sticker inside the active canvas.
+        if (e.target === canvas && hitTestStickerAt(touch.clientX, touch.clientY)) {
+          return;
+        }
+
+        this.touchSwipeState = {
+          touchId: touch.identifier,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          startTime: Date.now(),
+          active: false,
+          dx: 0,
+        };
+      },
+      { passive: true },
+    );
+
+    carousel.addEventListener(
+      'touchmove',
+      (e) => {
+        const swipe = this.touchSwipeState;
+        if (!swipe) return;
+        const touch = Array.from(e.touches).find((t) => t.identifier === swipe.touchId);
+        if (!touch) return;
+
+        const dx = touch.clientX - swipe.startX;
+        const dy = touch.clientY - swipe.startY;
+
+        if (!swipe.active) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          if (Math.abs(dy) > Math.abs(dx)) {
+            // Vertical scroll intent: release immediately so the page scrolls naturally.
+            this.touchSwipeState = null;
+            return;
+          }
+          swipe.active = true;
+          track?.classList.add('frame-carousel-track--dragging');
+        }
+
+        // Horizontal gesture locked: prevent iOS rubber-band drift and edge-back hijack.
+        e.preventDefault();
+        swipe.dx = Math.max(-180, Math.min(180, dx));
+        if (track) {
+          track.style.transform = `translate3d(${swipe.dx}px, 0, 0)`;
+        }
+      },
+      { passive: false },
+    );
+
+    const finishTouchSwipe = (e: TouchEvent) => {
+      const swipe = this.touchSwipeState;
+      if (!swipe) return;
+      const matched = Array.from(e.changedTouches).find((t) => t.identifier === swipe.touchId);
+      if (!matched) return;
+
+      this.touchSwipeState = null;
+      resetTrackOffset();
+
+      if (e.type === 'touchcancel' || !swipe.active) return;
+
+      const elapsed = Math.max(1, Date.now() - swipe.startTime);
+      const isQuickFlick = Math.abs(swipe.dx) > 20 && elapsed < 240;
+      const passedThreshold = Math.abs(swipe.dx) > 34 || isQuickFlick;
+
+      if (passedThreshold) {
+        this.suppressPeekClickUntil = Date.now() + 350;
+        this.stepTemplate(swipe.dx < 0 ? 1 : -1);
+      }
+    };
+
+    carousel.addEventListener('touchend', finishTouchSwipe, { passive: true });
+    carousel.addEventListener('touchcancel', finishTouchSwipe, { passive: true });
+
+    // 3. Pointer events for sticker dragging (all pointer types) and mouse/pen horizontal drag swipe.
+    carousel.addEventListener('pointerdown', (e) => {
+      const targetEl = e.target as HTMLElement | null;
+
+      // Priority 1: if user pressed directly on a sticker inside the active canvas, drag the sticker.
+      if (targetEl === canvas && this.state.stickers.length > 0) {
+        const stickerHit = hitTestStickerAt(e.clientX, e.clientY);
+        if (stickerHit) {
+          const { hit, pos } = stickerHit;
+          const item = hit.item;
+          this.state = { ...this.state, selectedStickerId: item.id };
+          this.dragState = {
+            stickerId: item.id,
+            pointerId: e.pointerId,
+            startItemNx: item.nx,
+            startItemNy: item.ny,
+            startPointerNx: pos.nx,
+            startPointerNy: pos.ny,
+          };
+          canvas.classList.add('preview-canvas--dragging');
+          if (typeof carousel.setPointerCapture === 'function') {
+            try {
+              carousel.setPointerCapture(e.pointerId);
+            } catch {
+              // Ignore synthetic events in tests.
+            }
+          }
+          if (this.state.editorTab === 'sticker') {
+            this.renderEditorTabPanel();
+          }
           this.scheduleCanvasRender();
+          return;
+        }
+      }
+
+      // Touch carousel swipes are owned by native Touch Events above so mobile never double-fires.
+      if (e.pointerType === 'touch') return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      // Priority 2: horizontal pointer drag anywhere across the carousel (including peeking frames).
+      this.swipeState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: Date.now(),
+        active: false,
+        dx: 0,
+      };
+    });
+
+    carousel.addEventListener('pointermove', (e) => {
+      if (this.dragState && this.dragState.pointerId === e.pointerId) {
+        const pos = getNormalizedPosFromClient(e.clientX, e.clientY);
+        if (!pos) return;
+        this.state = updateSticker(this.state, this.dragState.stickerId, {
+          nx: this.dragState.startItemNx + (pos.nx - this.dragState.startPointerNx),
+          ny: this.dragState.startItemNy + (pos.ny - this.dragState.startPointerNy),
+        });
+        this.scheduleCanvasRender();
+        return;
+      }
+
+      if (!this.swipeState || this.swipeState.pointerId !== e.pointerId) return;
+      const dx = e.clientX - this.swipeState.startX;
+      const dy = e.clientY - this.swipeState.startY;
+
+      if (!this.swipeState.active) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dy) > Math.abs(dx)) {
+          this.swipeState = null;
+          return;
+        }
+        this.swipeState.active = true;
+        track?.classList.add('frame-carousel-track--dragging');
+        if (typeof carousel.setPointerCapture === 'function') {
+          try {
+            carousel.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore synthetic events.
+          }
+        }
+      }
+
+      this.swipeState.dx = Math.max(-180, Math.min(180, dx));
+      if (track) {
+        track.style.transform = `translate3d(${this.swipeState.dx}px, 0, 0)`;
+      }
+    });
+
+    const finishGesture = (e: PointerEvent) => {
+      if (this.dragState && this.dragState.pointerId === e.pointerId) {
+        this.dragState = null;
+        canvas.classList.remove('preview-canvas--dragging');
+        if (typeof carousel.releasePointerCapture === 'function') {
+          try {
+            carousel.releasePointerCapture(e.pointerId);
+          } catch {
+            // Pointer already released.
+          }
         }
         return;
       }
 
-      const item = hit.item;
-      this.state = { ...this.state, selectedStickerId: item.id };
-      this.dragState = {
-        stickerId: item.id,
-        pointerId: e.pointerId,
-        startItemNx: item.nx,
-        startItemNy: item.ny,
-        startPointerNx: pos.nx,
-        startPointerNy: pos.ny,
-      };
-      canvas.classList.add('preview-canvas--dragging');
-      if (typeof canvas.setPointerCapture === 'function') {
+      if (!this.swipeState || this.swipeState.pointerId !== e.pointerId) return;
+      const swipe = this.swipeState;
+      this.swipeState = null;
+      resetTrackOffset();
+
+      if (typeof carousel.releasePointerCapture === 'function') {
         try {
-          canvas.setPointerCapture(e.pointerId);
+          carousel.releasePointerCapture(e.pointerId);
         } catch {
-          // Ignore synthetic pointer events in tests.
+          // Ignore if not captured.
         }
       }
-      if (this.state.editorTab === 'sticker') {
-        this.renderEditorTabPanel();
-      }
-      this.scheduleCanvasRender();
-    });
 
-    canvas.addEventListener('pointermove', (e) => {
-      if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
-      const pos = getNormalizedPos(e);
-      if (!pos) return;
-      this.state = updateSticker(this.state, this.dragState.stickerId, {
-        nx: this.dragState.startItemNx + (pos.nx - this.dragState.startPointerNx),
-        ny: this.dragState.startItemNy + (pos.ny - this.dragState.startPointerNy),
-      });
-      this.scheduleCanvasRender();
-    });
+      const elapsed = Math.max(1, Date.now() - swipe.startTime);
+      const isQuickFlick = Math.abs(swipe.dx) > 20 && elapsed < 240;
+      const passedThreshold = Math.abs(swipe.dx) > 34 || isQuickFlick;
 
-    const endDrag = (e: PointerEvent) => {
-      if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
-      this.dragState = null;
-      canvas.classList.remove('preview-canvas--dragging');
-      if (typeof canvas.releasePointerCapture === 'function') {
-        try {
-          canvas.releasePointerCapture(e.pointerId);
-        } catch {
-          // Pointer already released.
-        }
+      if (swipe.active && passedThreshold) {
+        this.suppressPeekClickUntil = Date.now() + 350;
+        this.stepTemplate(swipe.dx < 0 ? 1 : -1);
+      } else if (!swipe.active && this.state.selectedStickerId !== null) {
+        // Simple tap on empty canvas area deselects any active sticker.
+        this.state = { ...this.state, selectedStickerId: null };
+        if (this.state.editorTab === 'sticker') this.renderEditorTabPanel();
+        this.scheduleCanvasRender();
       }
     };
 
-    canvas.addEventListener('pointerup', endDrag);
-    canvas.addEventListener('pointercancel', endDrag);
+    carousel.addEventListener('pointerup', finishGesture);
+    carousel.addEventListener('pointercancel', finishGesture);
   }
 
   private getBasePrintCanvas(dateText: string | null): HTMLCanvasElement {
@@ -2534,6 +2919,7 @@ export class BilikApp {
       slots: this.state.slots,
       title: this.state.title,
       dateText,
+      filteredSlotCache: this.filteredSlotCache,
     });
     this.basePrintCache = { key, canvas: baseCanvas };
     return baseCanvas;
@@ -2547,22 +2933,46 @@ export class BilikApp {
       if (!canvas || this.state.step !== 'editor') return;
       const dateText = this.state.showDate ? formatDateStamp() : null;
       const baseCanvas = this.getBasePrintCanvas(dateText);
+      const sharedOpts = {
+        layoutId: this.state.layoutId,
+        filterId: this.state.filterId,
+        slots: this.state.slots,
+        title: this.state.title,
+        dateText,
+        stickers: this.state.stickers,
+        mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
+        filteredSlotCache: this.filteredSlotCache,
+      };
+
       renderStripToCanvas(
         canvas,
         {
-          layoutId: this.state.layoutId,
+          ...sharedOpts,
           templateId: this.state.templateId,
-          filterId: this.state.filterId,
-          slots: this.state.slots,
-          title: this.state.title,
-          dateText,
-          stickers: this.state.stickers,
           selectedStickerId: this.state.selectedStickerId,
-          mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
           includeSelection: true,
         },
         baseCanvas,
       );
+
+      // Paint lightweight peeking prev & next frames so users see live results as they swipe!
+      const adj = getAdjacentTemplateIds(this.state.templateId);
+      const prevCanvas = this.root.querySelector<HTMLCanvasElement>('[data-carousel-prev]');
+      if (prevCanvas) {
+        renderScaledStripToCanvas(
+          prevCanvas,
+          { ...sharedOpts, templateId: adj.prev, selectedStickerId: null, includeSelection: false },
+          0.42,
+        );
+      }
+      const nextCanvas = this.root.querySelector<HTMLCanvasElement>('[data-carousel-next]');
+      if (nextCanvas) {
+        renderScaledStripToCanvas(
+          nextCanvas,
+          { ...sharedOpts, templateId: adj.next, selectedStickerId: null, includeSelection: false },
+          0.42,
+        );
+      }
     };
 
     if (typeof requestAnimationFrame === 'function') {
@@ -2678,7 +3088,19 @@ export class BilikApp {
       return;
     }
 
-    if (isTyping || isTabControl || this.state.step !== 'editor' || !this.state.selectedStickerId) {
+    if (isTyping || isTabControl || this.state.step !== 'editor') {
+      return;
+    }
+
+    // When no sticker is selected on Step 3, ArrowLeft / ArrowRight slide cleanly between frames.
+    if (!this.state.selectedStickerId) {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.stepTemplate(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.stepTemplate(1);
+      }
       return;
     }
 

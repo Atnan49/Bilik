@@ -36,7 +36,7 @@ describe('BilikApp 3-step integration', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the landing page first, previews all 8 templates, and transitions cleanly into Step 1', () => {
+  it('renders the landing page first, previews all 16 templates, and transitions cleanly into Step 1', () => {
     app = new BilikApp(root, {
       decodeFile: async (f) => makeMockDecodedImage(f.name),
     });
@@ -47,7 +47,7 @@ describe('BilikApp 3-step integration', () => {
     expect(root.querySelectorAll('[data-landing-spread-item]')).toHaveLength(5);
 
     const templatePills = root.querySelectorAll<HTMLButtonElement>('[data-landing-template]');
-    expect(templatePills).toHaveLength(8);
+    expect(templatePills).toHaveLength(16);
     expect(root.querySelectorAll<HTMLButtonElement>('[data-landing-layout]')).toHaveLength(3);
 
     // Selecting Grid 2x2 + Roll Film 35mm on the landing Atelier and clicking "Pakai Bingkai Ini" carries both into Step 1.
@@ -60,7 +60,7 @@ describe('BilikApp 3-step integration', () => {
     expect(app.getState().layoutId).toBe('grid-2x2');
 
     const cards = root.querySelectorAll<HTMLButtonElement>('[data-layout-id]');
-    expect(cards).toHaveLength(5);
+    expect(cards).toHaveLength(6);
 
     const active = root.querySelector<HTMLButtonElement>('[data-layout-id="grid-2x2"]');
     expect(active?.getAttribute('aria-pressed')).toBe('true');
@@ -118,9 +118,56 @@ describe('BilikApp 3-step integration', () => {
       false,
     );
 
-    // Enter Step 3 editor.
+    // Enter Step 3 editor and verify gesture-first live swipe carousel (trackpad wheel, touch/pointer drag, peek, Arrow keys).
     root.querySelector<HTMLButtonElement>('[data-action="go-editor"]')?.click();
+    const carousel = root.querySelector<HTMLElement>('[data-frame-carousel]');
     expect(root.querySelector('canvas[data-preview-canvas]')).not.toBeNull();
+    expect(root.querySelector('canvas[data-carousel-prev]')).not.toBeNull();
+    expect(root.querySelector('canvas[data-carousel-next]')).not.toBeNull();
+    expect(root.querySelector('.carousel-arrow-btn')).toBeNull();
+
+    expect(app.getState().templateId).toBe('box-polka');
+
+    // Two-finger laptop trackpad horizontal swipe (WheelEvent deltaX > 0) advances 1 frame, and inertia tail is gated.
+    carousel?.dispatchEvent(
+      new WheelEvent('wheel', { deltaX: 80, deltaY: 0, bubbles: true, cancelable: true }),
+    );
+    expect(app.getState().templateId).toBe('marun-polka');
+
+    // Immediate inertial tail wheel event within cooldown must NOT skip a second frame.
+    carousel?.dispatchEvent(
+      new WheelEvent('wheel', { deltaX: 90, deltaY: 0, bubbles: true, cancelable: true }),
+    );
+    expect(app.getState().templateId).toBe('marun-polka');
+
+    // Keyboard ArrowRight switches to the next frame when no sticker is selected.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(app.getState().templateId).toBe('matcha-polka');
+
+    // Mobile 1-finger horizontal touch swipe advances cleanly without needing any button click.
+    const makeTouchEvent = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true }) as TouchEvent;
+      const point = { identifier: 7, clientX: x, clientY: y } as Touch;
+      Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [point] });
+      Object.defineProperty(ev, 'changedTouches', { value: [point] });
+      return ev;
+    };
+    carousel?.dispatchEvent(makeTouchEvent('touchstart', 260, 200));
+    carousel?.dispatchEvent(makeTouchEvent('touchmove', 170, 204));
+    carousel?.dispatchEvent(makeTouchEvent('touchend', 170, 204));
+    expect(app.getState().templateId).toBe('film-35mm');
+
+    // Vertical touch scroll must yield to page scroll and NOT switch frames.
+    carousel?.dispatchEvent(makeTouchEvent('touchstart', 200, 120));
+    carousel?.dispatchEvent(makeTouchEvent('touchmove', 206, 220));
+    carousel?.dispatchEvent(makeTouchEvent('touchend', 206, 220));
+    expect(app.getState().templateId).toBe('film-35mm');
+
+    // Tapping the left peeking strip (after swipe cooldown) steps backward cleanly.
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 500);
+    root.querySelector<HTMLElement>('[data-carousel-peek="prev"]')?.click();
+    nowSpy.mockRestore();
+    expect(app.getState().templateId).toBe('matcha-polka');
   });
 
   it('switches Step 3 inspector tabs and supports vector + custom emoji stickers with Arrow nudge', async () => {

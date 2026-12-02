@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { computeCoverCrop, getLayout, LAYOUTS } from '../src/layouts';
 
 describe('LAYOUTS specification', () => {
-  it('defines all 5 photobooth layouts with exact 300 DPI dimensions and slot counts', () => {
+  it('defines all 6 photobooth layouts with exact 300 DPI dimensions and slot counts', () => {
     expect(LAYOUTS.map((l) => l.id)).toEqual([
       'double-8',
       'double-4-twin',
       'single-4',
       'single-3',
       'grid-2x2',
+      'grid-2x3',
     ]);
 
     const double8 = getLayout('double-8');
@@ -40,6 +41,12 @@ describe('LAYOUTS specification', () => {
     expect(grid2x2.canvasWidth).toBe(1200);
     expect(grid2x2.canvasHeight).toBe(1800);
     expect(grid2x2.slotCount).toBe(4);
+
+    const grid2x3 = getLayout('grid-2x3');
+    expect(grid2x3.canvasWidth).toBe(1200);
+    expect(grid2x3.canvasHeight).toBe(1800);
+    expect(grid2x3.slotCount).toBe(6);
+    expect(grid2x3.slots).toHaveLength(6);
   });
 
   it('keeps every photo slot strictly inside canvas bounds with zero overlap', () => {

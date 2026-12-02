@@ -15,6 +15,8 @@ export interface RenderStripOptions {
   readonly selectedStickerId?: string | null;
   readonly mirrorStickersOnTwin?: boolean;
   readonly includeSelection?: boolean;
+  /** Optional per-slot filtered bitmap cache so swiping through 16 templates never repeats pixel loops. */
+  readonly filteredSlotCache?: Map<string, HTMLCanvasElement>;
 }
 
 function drawSlotPhoto(
@@ -25,12 +27,20 @@ function drawSlotPhoto(
   dstW: number,
   dstH: number,
   filterId: FilterId,
+  cache?: Map<string, HTMLCanvasElement>,
 ): void {
   const { source, width, height } = slotPhoto.image;
   const crop = computeCoverCrop(width, height, dstW, dstH);
 
   if (filterId === 'original') {
     ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, dstX, dstY, dstW, dstH);
+    return;
+  }
+
+  const cacheKey = `${slotPhoto.id}|${filterId}|${dstW}x${dstH}`;
+  const cached = cache?.get(cacheKey);
+  if (cached) {
+    ctx.drawImage(cached, dstX, dstY, dstW, dstH);
     return;
   }
 
@@ -58,6 +68,14 @@ function drawSlotPhoto(
     grad.addColorStop(1, `rgba(18, 10, 8, ${vignetteAlpha})`);
     sctx.fillStyle = grad;
     sctx.fillRect(0, 0, dstW, dstH);
+  }
+
+  if (cache) {
+    if (cache.size > 48) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
+    cache.set(cacheKey, scratch);
   }
 
   ctx.drawImage(scratch, dstX, dstY, dstW, dstH);
@@ -103,7 +121,16 @@ export function renderBaseStripToCanvas(
   for (const slot of layout.slots) {
     const photo = options.slots[slot.sourceIndex] ?? null;
     if (photo) {
-      drawSlotPhoto(ctx, photo, slot.x, slot.y, slot.width, slot.height, options.filterId);
+      drawSlotPhoto(
+        ctx,
+        photo,
+        slot.x,
+        slot.y,
+        slot.width,
+        slot.height,
+        options.filterId,
+        options.filteredSlotCache,
+      );
     } else {
       drawEmptySlotPlaceholder(
         ctx,
@@ -117,6 +144,65 @@ export function renderBaseStripToCanvas(
   }
 
   drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+}
+
+/** Lightweight scaled render for peeking prev/next carousel slides to stay low-RAM on iOS Safari. */
+export function renderScaledStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: RenderStripOptions,
+  scale = 0.45,
+): void {
+  const layout = getLayout(options.layoutId);
+  const template = getTemplate(options.templateId);
+  const w = Math.max(1, Math.round(layout.canvasWidth * scale));
+  const h = Math.max(1, Math.round(layout.canvasHeight * scale));
+
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  ctx.scale(scale, scale);
+
+  drawTemplateBackground(ctx, layout, template);
+  for (const slot of layout.slots) {
+    const photo = options.slots[slot.sourceIndex] ?? null;
+    if (photo) {
+      drawSlotPhoto(
+        ctx,
+        photo,
+        slot.x,
+        slot.y,
+        slot.width,
+        slot.height,
+        options.filterId,
+        options.filteredSlotCache,
+      );
+    } else {
+      drawEmptySlotPlaceholder(
+        ctx,
+        slot.x,
+        slot.y,
+        slot.width,
+        slot.height,
+        `Slot ${slot.sourceIndex + 1}`,
+      );
+    }
+  }
+  drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+
+  if (options.stickers && options.stickers.length > 0) {
+    drawStickers(ctx, options.stickers, layout, {
+      mirrorTwin: options.mirrorStickersOnTwin ?? false,
+      selectedId: null,
+      includeSelection: false,
+    });
+  }
+
+  ctx.restore();
 }
 
 export function renderStripToCanvas(

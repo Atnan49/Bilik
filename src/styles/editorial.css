@@ -785,7 +785,8 @@
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  max-height: 560px;
+  overflow-y: auto;
 }
 
 .atelier-row {
