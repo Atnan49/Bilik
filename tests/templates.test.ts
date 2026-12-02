@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAYOUTS } from '../src/layouts';
 import {
+  applySlotClip,
   drawTemplateBackground,
   drawTemplateOverlay,
   getTemplate,
@@ -24,6 +25,12 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
     fillStyle: '#000000',
     strokeStyle: '#000000',
     lineWidth: 1,
+    lineJoin: 'round',
+    lineCap: 'round',
+    shadowColor: 'transparent',
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
     font: '16px sans-serif',
     textAlign: 'left',
     textBaseline: 'alphabetic',
@@ -34,10 +41,13 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
     closePath: record('closePath'),
     moveTo: record('moveTo'),
     lineTo: record('lineTo'),
+    quadraticCurveTo: record('quadraticCurveTo'),
+    bezierCurveTo: record('bezierCurveTo'),
     arc: record('arc'),
     ellipse: record('ellipse'),
     rect: record('rect'),
     roundRect: record('roundRect'),
+    clip: record('clip'),
     fill: record('fill'),
     stroke: record('stroke'),
     fillRect: record('fillRect'),
@@ -48,6 +58,7 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
     rotate: record('rotate'),
     scale: record('scale'),
     createLinearGradient: () => ({ addColorStop: record('addColorStop') }),
+    createRadialGradient: () => ({ addColorStop: record('addColorStop') }),
     measureText: (text: string) => ({ width: text.length * 24 }),
   };
 
@@ -58,29 +69,32 @@ describe('16 procedural Canvas 2D frame templates', () => {
   it('registers all 16 distinct frame templates in catalog order', () => {
     expect(TEMPLATES.map((t) => t.id)).toEqual([
       'box-polka',
-      'marun-polka',
-      'matcha-polka',
+      'receipt-thermal',
+      'y2k-aura',
       'film-35mm',
-      'checker-retro',
-      'garis-studio',
-      'kartu-pos',
-      'zine-editorial',
-      'minimal-galeri',
+      'vhs-camcorder',
+      'retro-os',
+      'comic-pop',
+      'magazine-cover',
       'coquette-lace',
-      'denim-stitch',
-      'y2k-chrome',
-      'sakura-petal',
-      'kertas-koran',
-      'polaroid-krem',
-      'midnight-star',
+      'scrapbook-tape',
+      'gingham-matcha',
+      'arcade-neon',
+      'denim-rivets',
+      'diner-checker',
+      'vinyl-sleeve',
+      'tarot-night',
     ]);
   });
 
-  it('paints background and overlay cleanly across every template and layout combination', () => {
+  it('paints background, slot clip, and overlay cleanly across every template and layout combination', () => {
     for (const template of TEMPLATES) {
       for (const layout of LAYOUTS) {
         const { ctx, calls } = createRecordingContext();
         drawTemplateBackground(ctx, layout, template);
+        for (const slot of layout.slots) {
+          applySlotClip(ctx, slot, template);
+        }
         drawTemplateOverlay(ctx, layout, template, 'Bilik Foto', '01.12.26');
 
         expect(calls.some((c) => c.op === 'fillRect')).toBe(true);
@@ -93,19 +107,20 @@ describe('16 procedural Canvas 2D frame templates', () => {
   it('draws a dashed center cut guide at x=600 for same-background double strips', () => {
     const doubleLayout = LAYOUTS[0]!;
     const { ctx, calls } = createRecordingContext();
-    drawTemplateBackground(ctx, doubleLayout, getTemplate('minimal-galeri'));
-    drawTemplateOverlay(ctx, doubleLayout, getTemplate('minimal-galeri'), 'Bilik Foto', null);
+    drawTemplateBackground(ctx, doubleLayout, getTemplate('receipt-thermal'));
+    drawTemplateOverlay(ctx, doubleLayout, getTemplate('receipt-thermal'), 'Bilik Foto', null);
 
     const cutMove = calls.find((c) => c.op === 'moveTo' && c.args[0] === 600);
     expect(cutMove).toBeDefined();
   });
 
-  it('omits flanking title dots when custom title is empty', () => {
-    const doubleLayout = LAYOUTS[0]!;
-    const { ctx, calls } = createRecordingContext();
-    drawTemplateOverlay(ctx, doubleLayout, getTemplate('box-polka'), '   ', null);
-
-    const arcs = calls.filter((c) => c.op === 'arc');
-    expect(arcs).toHaveLength(0);
+  it('clips arched cameo photo windows on coquette-lace and tarot-night', () => {
+    const singleLayout = LAYOUTS[2]!;
+    for (const id of ['coquette-lace', 'tarot-night'] as const) {
+      const { ctx, calls } = createRecordingContext();
+      applySlotClip(ctx, singleLayout.slots[0]!, getTemplate(id));
+      expect(calls.some((c) => c.op === 'clip')).toBe(true);
+      expect(calls.some((c) => c.op === 'roundRect')).toBe(true);
+    }
   });
 });

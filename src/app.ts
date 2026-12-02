@@ -32,10 +32,9 @@ import {
   updateSticker,
 } from './state';
 import {
-  createStickerIconCanvas,
+  getEmojiStickersByCategory,
   hitTestStickerInstance,
-  STICKER_CATALOG,
-  STICKER_COLORS,
+  STICKER_CATEGORIES,
 } from './stickers';
 import { getAdjacentTemplateIds, getTemplate, TEMPLATES } from './templates';
 import type {
@@ -48,7 +47,7 @@ import type {
   LayoutId,
   PhotoSlot,
   StepId,
-  StickerKind,
+  StickerCategoryId,
   TemplateId,
 } from './types';
 
@@ -65,10 +64,10 @@ type CameraUiState =
 
 const DEMO_TEMPLATE_BY_LAYOUT: Record<LayoutId, TemplateId> = {
   'double-8': 'box-polka',
-  'double-4-twin': 'marun-polka',
+  'double-4-twin': 'receipt-thermal',
   'single-4': 'film-35mm',
-  'single-3': 'garis-studio',
-  'grid-2x2': 'kartu-pos',
+  'single-3': 'y2k-aura',
+  'grid-2x2': 'magazine-cover',
   'grid-2x3': 'coquette-lace',
 };
 
@@ -129,8 +128,9 @@ export class BilikApp {
   private rafRenderId: number | null = null;
   private revealObserver: IntersectionObserver | null = null;
   private landingCleanup: (() => void) | null = null;
-  private landingTemplateId: TemplateId = 'box-polka';
+  private landingTemplateId: TemplateId = 'receipt-thermal';
   private landingLayoutId: LayoutId = 'double-8';
+  private stickerCategory: StickerCategoryId = 'populer';
   private demoCache = new Map<string, HTMLCanvasElement>();
   private filterThumbCache: { photoId: string; thumbs: Record<FilterId, string> } | null = null;
   private filteredSlotCache = new Map<string, HTMLCanvasElement>();
@@ -327,8 +327,8 @@ export class BilikApp {
       'data-select-slot',
       'data-template-id',
       'data-filter-id',
-      'data-add-sticker',
-      'data-sticker-color',
+      'data-add-emoji',
+      'data-sticker-cat',
       'data-action',
       'data-editor-tab',
       'data-slot-op',
@@ -560,35 +560,35 @@ export class BilikApp {
         layoutId: 'single-4',
         templateId: 'film-35mm',
         slotClass: 'vitrine-print--far-left',
-        label: 'Roll Film 35mm',
+        label: 'Film 35mm',
         tag: 'Single 4-Cut',
       },
       {
         layoutId: 'double-4-twin',
-        templateId: 'marun-polka',
+        templateId: 'receipt-thermal',
         slotClass: 'vitrine-print--mid-left',
-        label: 'Marun Polka',
+        label: 'Struk Kasir',
         tag: '4 Kembar',
       },
       {
         layoutId: 'double-8',
-        templateId: 'box-polka',
+        templateId: 'y2k-aura',
         slotClass: 'vitrine-print--center',
-        label: 'Box Polka',
+        label: 'Aura Y2K Holo',
         tag: 'Double 4R',
       },
       {
         layoutId: 'grid-2x2',
-        templateId: 'kartu-pos',
+        templateId: 'coquette-lace',
         slotClass: 'vitrine-print--mid-right',
-        label: 'Kartu Pos',
+        label: 'Pita Coquette',
         tag: 'Grid 2x2',
       },
       {
         layoutId: 'single-3',
-        templateId: 'zine-editorial',
+        templateId: 'retro-os',
         slotClass: 'vitrine-print--far-right',
-        label: 'Zine Editorial',
+        label: 'OS Retro 98',
         tag: 'Single 3-Cut',
       },
     ];
@@ -2240,11 +2240,11 @@ export class BilikApp {
       return;
     }
 
-    // Tab: Stiker
+    // Tab: Stiker (Emoji-focused)
     const layout = getLayout(this.state.layoutId);
     const selectedSticker =
       this.state.stickers.find((s) => s.id === this.state.selectedStickerId) ?? null;
-    const activeColor = selectedSticker?.color ?? this.state.stickerColor;
+    const categoryEmojis = getEmojiStickersByCategory(this.stickerCategory);
 
     panel.innerHTML = `
       <div style="display: flex; flex-direction: column; gap: 14px;">
@@ -2272,54 +2272,51 @@ export class BilikApp {
 
         <div>
           <p class="inspector-section-label">
-            <span>Pilih Bentuk Stiker</span>
+            <span>Pilih Stiker Emoji</span>
             <span class="inspector-section-value">${this.state.stickers.length} terpasang</span>
           </p>
+
+          <div class="emoji-cat-row" role="group" aria-label="Kategori stiker emoji">
+            ${STICKER_CATEGORIES.map(
+              (cat) => `
+                <button
+                  type="button"
+                  class="emoji-cat-pill"
+                  data-sticker-cat="${cat.id}"
+                  aria-pressed="${cat.id === this.stickerCategory}"
+                >${escapeHtml(cat.label)}</button>
+              `,
+            ).join('')}
+          </div>
+
           <div class="sticker-palette-grid">
-            ${STICKER_CATALOG.map(
-              (def) => `
-                <button
-                  type="button"
-                  class="sticker-btn"
-                  data-add-sticker="${def.kind}"
-                  aria-label="Tambah stiker ${escapeHtml(def.label)}"
-                >
-                  <span data-sticker-icon="${def.kind}" aria-hidden="true"></span>
-                  <span>${escapeHtml(def.label)}</span>
-                </button>
-              `,
-            ).join('')}
+            ${categoryEmojis
+              .map(
+                (def) => `
+                  <button
+                    type="button"
+                    class="sticker-btn"
+                    data-add-emoji="${escapeHtml(def.emoji)}"
+                    title="${escapeHtml(def.label)}"
+                    aria-label="Tambah stiker ${escapeHtml(def.label)} ${escapeHtml(def.emoji)}"
+                  >
+                    <span class="sticker-emoji-glyph" aria-hidden="true">${def.emoji}</span>
+                  </button>
+                `,
+              )
+              .join('')}
           </div>
         </div>
 
         <div>
-          <p class="inspector-section-label"><span>Warna Stiker Vektor</span></p>
-          <div class="swatch-row">
-            ${STICKER_COLORS.map(
-              (swatch) => `
-                <button
-                  type="button"
-                  class="color-swatch-btn"
-                  data-sticker-color="${swatch.hex}"
-                  aria-pressed="${activeColor === swatch.hex}"
-                  aria-label="Pilih warna ${escapeHtml(swatch.label)}"
-                >
-                  <span class="color-swatch-dot" style="background: ${swatch.hex};" aria-hidden="true"></span>
-                </button>
-              `,
-            ).join('')}
-          </div>
-        </div>
-
-        <div>
-          <p class="inspector-section-label"><span>Emoji atau Teks Singkat</span></p>
+          <p class="inspector-section-label"><span>Emoji Lain dari Keyboard</span></p>
           <form class="custom-emoji-form" data-custom-sticker-form>
             <input
               type="text"
               class="custom-emoji-input"
               maxlength="12"
-              placeholder="Tambah emoji atau kata..."
-              aria-label="Masukkan emoji atau kata singkat"
+              placeholder="Ketik atau tempel emoji..."
+              aria-label="Masukkan emoji lain atau kata singkat"
               data-custom-sticker-input
             />
             <button type="submit" class="btn btn-secondary">Tambah</button>
@@ -2330,6 +2327,10 @@ export class BilikApp {
           selectedSticker
             ? `
               <div class="sticker-editor-box" data-selected-sticker-box>
+                <div class="sticker-selected-head">
+                  <span class="sticker-selected-badge">${escapeHtml(selectedSticker.text)}</span>
+                  <span class="sticker-selected-label">Stiker terpilih</span>
+                </div>
                 <label class="range-row">
                   <span>Ukuran</span>
                   <input
@@ -2360,10 +2361,10 @@ export class BilikApp {
                   <button type="button" class="btn btn-secondary" data-action="duplicate-sticker">Duplikat</button>
                   <button type="button" class="btn btn-secondary" data-action="delete-sticker">Hapus</button>
                 </div>
-                <p class="sticker-tip">Seret stiker langsung pada pratinjau atau gunakan tombol panah keyboard untuk geser halus.</p>
+                <p class="sticker-tip">Seret emoji langsung di atas foto, atau pakai panah keyboard untuk geser halus.</p>
               </div>
             `
-            : `<p class="sticker-tip">Ketuk salah satu bentuk atau masukkan emoji untuk menempel stiker ke bingkai.</p>`
+            : `<p class="sticker-tip">Ketuk emoji favoritmu atau tempel langsung dari keyboard HP/laptop.</p>`
         }
 
         ${
@@ -2373,21 +2374,6 @@ export class BilikApp {
         }
       </div>
     `;
-
-    // Paint crisp miniature vector icons inside each sticker button.
-    for (const def of STICKER_CATALOG) {
-      const host = panel.querySelector<HTMLElement>(`[data-sticker-icon="${def.kind}"]`);
-      if (!host) continue;
-      const dataUrl = createStickerIconCanvas(def.kind, this.state.stickerColor);
-      if (dataUrl) {
-        const img = document.createElement('img');
-        img.src = dataUrl;
-        img.alt = '';
-        img.width = 34;
-        img.height = 34;
-        host.appendChild(img);
-      }
-    }
 
     panel
       .querySelector<HTMLButtonElement>('[data-action="toggle-twin-mirror"]')
@@ -2400,25 +2386,20 @@ export class BilikApp {
         this.scheduleCanvasRender();
       });
 
-    panel.querySelectorAll<HTMLButtonElement>('[data-add-sticker]').forEach((btn) => {
+    panel.querySelectorAll<HTMLButtonElement>('[data-sticker-cat]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const kind = btn.dataset.addSticker as StickerKind | undefined;
-        if (!kind) return;
-        this.state = addSticker(this.state, kind);
+        const cat = btn.dataset.stickerCat as StickerCategoryId | undefined;
+        if (!cat || cat === this.stickerCategory) return;
+        this.stickerCategory = cat;
         this.renderEditorTabPanel();
-        this.scheduleCanvasRender();
       });
     });
 
-    panel.querySelectorAll<HTMLButtonElement>('[data-sticker-color]').forEach((btn) => {
+    panel.querySelectorAll<HTMLButtonElement>('[data-add-emoji]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const hex = btn.dataset.stickerColor;
-        if (!hex) return;
-        let next: AppState = { ...this.state, stickerColor: hex };
-        if (next.selectedStickerId) {
-          next = updateSticker(next, next.selectedStickerId, { color: hex });
-        }
-        this.state = next;
+        const emoji = btn.dataset.addEmoji;
+        if (!emoji) return;
+        this.state = addSticker(this.state, emoji);
         this.renderEditorTabPanel();
         this.scheduleCanvasRender();
       });
@@ -2431,10 +2412,10 @@ export class BilikApp {
         const input = panel.querySelector<HTMLInputElement>('[data-custom-sticker-input]');
         const value = (input?.value ?? '').trim();
         if (!value) {
-          this.showToast('Ketik emoji atau teks singkat terlebih dahulu.');
+          this.showToast('Ketik atau tempel emoji terlebih dahulu.');
           return;
         }
-        this.state = addSticker(this.state, 'custom-text', value);
+        this.state = addSticker(this.state, value);
         this.renderEditorTabPanel();
         this.scheduleCanvasRender();
       });
