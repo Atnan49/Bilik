@@ -1310,7 +1310,6 @@ function drawBandTypography(
   if (template.style === 'comic') {
     const pw = Math.min(band.width - 96, 450);
     const ph = 114;
-    ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-0.025);
     ctx.fillStyle = '#141414';
