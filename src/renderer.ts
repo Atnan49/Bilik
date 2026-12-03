@@ -116,6 +116,9 @@ export function renderBaseStripToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  if (typeof ctx.setTransform === 'function') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
   drawTemplateBackground(ctx, layout, template);
 
   for (const slot of layout.slots) {
@@ -166,6 +169,9 @@ export function renderScaledStripToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  if (typeof ctx.setTransform === 'function') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
   ctx.save();
   ctx.clearRect(0, 0, w, h);
   ctx.scale(scale, scale);

@@ -87,15 +87,22 @@ describe('16 procedural Canvas 2D frame templates', () => {
     ]);
   });
 
-  it('paints background, slot clip, and overlay cleanly across every template and layout combination', () => {
+  it('paints background, slot clip, and overlay with balanced canvas save/restore across every template and layout', () => {
     for (const template of TEMPLATES) {
       for (const layout of LAYOUTS) {
         const { ctx, calls } = createRecordingContext();
         drawTemplateBackground(ctx, layout, template);
+        const bgSaves = calls.filter((c) => c.op === 'save').length;
+        const bgRestores = calls.filter((c) => c.op === 'restore').length;
+        expect(bgRestores, `${template.id} ${layout.id} background save/restore`).toBe(bgSaves);
+
         for (const slot of layout.slots) {
           applySlotClip(ctx, slot, template);
         }
         drawTemplateOverlay(ctx, layout, template, 'Bilik Foto', '01.12.26');
+        const totalSaves = calls.filter((c) => c.op === 'save').length;
+        const totalRestores = calls.filter((c) => c.op === 'restore').length;
+        expect(totalRestores, `${template.id} ${layout.id} overlay save/restore`).toBe(totalSaves);
 
         expect(calls.some((c) => c.op === 'fillRect')).toBe(true);
         const textDraws = calls.filter((c) => c.op === 'fillText');
