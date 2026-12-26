@@ -7,21 +7,21 @@ export type LayoutId =
   | 'grid-2x3';
 
 export type TemplateId =
-  | 'box-polka'
-  | 'receipt-thermal'
-  | 'y2k-aura'
-  | 'film-35mm'
-  | 'vhs-camcorder'
-  | 'retro-os'
-  | 'comic-pop'
-  | 'magazine-cover'
+  | 'love-letter'
   | 'coquette-lace'
   | 'scrapbook-tape'
-  | 'gingham-matcha'
+  | 'y2k-aura'
+  | 'film-35mm'
+  | 'bakery-ticket'
+  | 'kiss-cherries'
+  | 'comic-pop'
+  | 'pressed-garden'
+  | 'magazine-cover'
+  | 'retro-os'
+  | 'receipt-thermal'
   | 'arcade-neon'
   | 'denim-rivets'
   | 'diner-checker'
-  | 'vinyl-sleeve'
   | 'tarot-night';
 
 export type FilterId = 'original' | 'flash' | 'warm' | 'bw';
@@ -76,21 +76,21 @@ export interface TemplateSpec {
   readonly swatchPrimary: string;
   readonly swatchSecondary: string;
   readonly style:
-    | 'polka'
-    | 'receipt'
-    | 'y2k'
-    | 'film'
-    | 'vhs'
-    | 'retro-os'
-    | 'comic'
-    | 'magazine'
+    | 'love-letter'
     | 'coquette'
     | 'scrapbook'
-    | 'gingham'
-    | 'arcade'
+    | 'y2k'
+    | 'film'
+    | 'bakery'
+    | 'kiss'
+    | 'comic'
+    | 'garden'
+    | 'magazine'
+    | 'retro-os'
+    | 'receipt'
+    | 'disco'
     | 'denim'
     | 'checker'
-    | 'vinyl'
     | 'tarot';
 }
 

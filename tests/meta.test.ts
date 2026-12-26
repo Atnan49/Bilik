@@ -36,7 +36,7 @@ describe('Open Graph, SEO, GEO, and PWA metadata', () => {
     expect(getMeta('property', 'og:image:type')).toBe('image/png');
     expect(getMeta('property', 'og:image:width')).toBe('1200');
     expect(getMeta('property', 'og:image:height')).toBe('630');
-    expect(getMeta('property', 'og:image:alt')).toContain('Polka Klasik');
+    expect(getMeta('property', 'og:image:alt')).toContain('Love Letter');
 
     expect(getMeta('name', 'twitter:card')).toBe('summary_large_image');
     expect(getMeta('name', 'twitter:title')).toBe('Bilik: Photobooth 4R di Browser');
@@ -73,7 +73,7 @@ describe('Open Graph, SEO, GEO, and PWA metadata', () => {
     expect(manifest.icons.map((i) => i.src)).toContain('/icon-192.png');
     expect(manifest.icons.map((i) => i.src)).toContain('/icon-512.png');
     expect(swJs).toContain('bilik-shell-');
-    expect(pkgJson.version).toBe('1.5.0');
+    expect(pkgJson.version).toBe('1.6.0');
 
     expect(robotsTxt).toContain('Sitemap: https://bilik.atnan.my.id/sitemap.xml');
     expect(sitemapXml).toContain('<loc>https://bilik.atnan.my.id/</loc>');
