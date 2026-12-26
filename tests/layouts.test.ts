@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeCoverCrop, getLayout, LAYOUTS } from '../src/layouts';
+import { computeCoverCrop, getCoverCropSlack, getLayout, LAYOUTS } from '../src/layouts';
 
 describe('LAYOUTS specification', () => {
   it('defines all 6 photobooth layouts with exact 300 DPI dimensions and slot counts', () => {
@@ -105,5 +105,24 @@ describe('computeCoverCrop', () => {
     expect(Number.isNaN(crop.sw)).toBe(false);
     expect(crop.sw).toBeGreaterThanOrEqual(0);
     expect(crop.sh).toBeGreaterThanOrEqual(0);
+  });
+
+  it('supports clamped horizontal and vertical crop pan offsets and reports available slack', () => {
+    // 9:16 portrait in 4:3 slot has vertical slack only.
+    expect(getCoverCropSlack(1080, 1920, 480, 360)).toEqual({ canPanX: false, canPanY: true });
+    const topCrop = computeCoverCrop(1080, 1920, 480, 360, 0, -1);
+    const bottomCrop = computeCoverCrop(1080, 1920, 480, 360, 0, 2.5);
+    expect(topCrop.sy).toBeCloseTo(0, 2);
+    expect(bottomCrop.sy + bottomCrop.sh).toBeCloseTo(1920, 2);
+
+    // 16:9 landscape in 4:3 slot has horizontal slack only.
+    expect(getCoverCropSlack(1920, 1080, 480, 360)).toEqual({ canPanX: true, canPanY: false });
+    const leftCrop = computeCoverCrop(1920, 1080, 480, 360, -1, 0);
+    const rightCrop = computeCoverCrop(1920, 1080, 480, 360, 1, 0);
+    expect(leftCrop.sx).toBeCloseTo(0, 2);
+    expect(rightCrop.sx + rightCrop.sw).toBeCloseTo(1920, 2);
+
+    // Exact 4:3 match has no slack on either axis.
+    expect(getCoverCropSlack(1200, 900, 480, 360)).toEqual({ canPanX: false, canPanY: false });
   });
 });

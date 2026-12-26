@@ -45,6 +45,8 @@ export function createInitialState(): AppState {
     filterId: 'flash',
     title: 'Bilik Foto',
     showDate: true,
+    showCutGuide: true,
+    exportFormat: 'png',
     stickers: [],
     selectedStickerId: null,
     mirrorStickersOnTwin: true,
@@ -163,6 +165,62 @@ export function clearAllSlots(state: AppState): { state: AppState; removedSlots:
       activeSlotIndex: 0,
     },
     removedSlots,
+  };
+}
+
+function clampCropOffset(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.round(Math.max(-1, Math.min(1, v)) * 100) / 100;
+}
+
+export function swapSlotPhotos(state: AppState, indexA: number, indexB: number): AppState {
+  if (
+    indexA === indexB ||
+    indexA < 0 ||
+    indexB < 0 ||
+    indexA >= state.slots.length ||
+    indexB >= state.slots.length
+  ) {
+    return state;
+  }
+
+  const nextSlots = state.slots.slice();
+  const temp = nextSlots[indexA] ?? null;
+  nextSlots[indexA] = nextSlots[indexB] ?? null;
+  nextSlots[indexB] = temp;
+
+  return {
+    ...state,
+    slots: nextSlots,
+    activeSlotIndex: indexB,
+  };
+}
+
+export function updateSlotCrop(
+  state: AppState,
+  index: number,
+  patch: { readonly cropX?: number; readonly cropY?: number },
+): AppState {
+  if (index < 0 || index >= state.slots.length) return state;
+  const target = state.slots[index];
+  if (!target) return state;
+
+  const nextCropX = patch.cropX !== undefined ? clampCropOffset(patch.cropX) : (target.cropX ?? 0);
+  const nextCropY = patch.cropY !== undefined ? clampCropOffset(patch.cropY) : (target.cropY ?? 0);
+  if (nextCropX === (target.cropX ?? 0) && nextCropY === (target.cropY ?? 0)) {
+    return state;
+  }
+
+  const nextSlots = state.slots.slice();
+  nextSlots[index] = {
+    ...target,
+    cropX: nextCropX,
+    cropY: nextCropY,
+  };
+
+  return {
+    ...state,
+    slots: nextSlots,
   };
 }
 

@@ -1,0 +1,32 @@
+{
+  "name": "Bilik: Photobooth 4R di Browser",
+  "short_name": "Bilik",
+  "description": "Photobooth 4R 100% lokal di browser dengan 6 layout cetak 300 DPI, 16 bingkai retro, 4 filter piksel, dan 60 stiker emoji.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5F3EE",
+  "theme_color": "#F5F3EE",
+  "lang": "id",
+  "categories": ["photo", "photography", "utilities"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

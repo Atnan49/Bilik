@@ -44,64 +44,79 @@
   }
 }
 
-/* Continuous silk-shutter light sweep + calm sculptural breath for "Bilik" */
+/* Mechanical shutter curtain letter unmask + precision optical lens choreography */
+@keyframes bilik-char-unmask {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 108%, 0) scale(0.96);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, -3%, 0) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 @keyframes bilik-light-sweep {
   0% {
-    background-position: 125% 50%;
+    background-position: 130% 50%;
   }
   50% {
-    background-position: -25% 50%;
+    background-position: -30% 50%;
   }
   100% {
-    background-position: 125% 50%;
+    background-position: 130% 50%;
   }
 }
 
-@keyframes bilik-breath {
-  0%,
-  100% {
+@keyframes bilik-crop-lock {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--cm-x, 0px), var(--cm-y, 0px), 0) scale(0.86);
+  }
+  to {
+    opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    letter-spacing: -0.04em;
-  }
-  50% {
-    transform: translate3d(0, -6px, 0) scale(1.018);
-    letter-spacing: -0.02em;
   }
 }
 
-@keyframes bilik-echo-a {
-  0%,
-  100% {
-    transform: translate3d(-14px, -6px, 0) scale(1.02);
-    opacity: 0.08;
+@keyframes bilik-reticle-spin {
+  from {
+    transform: rotate(0deg);
   }
-  50% {
-    transform: translate3d(14px, 8px, 0) scale(1.05);
-    opacity: 0.16;
+  to {
+    transform: rotate(360deg);
   }
 }
 
-@keyframes bilik-echo-b {
-  0%,
-  100% {
-    transform: translate3d(16px, 8px, 0) scale(1.03);
-    opacity: 0.07;
+@keyframes bilik-shutter-scan {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) scaleX(0.45);
   }
-  50% {
-    transform: translate3d(-16px, -8px, 0) scale(1.06);
-    opacity: 0.14;
+  18% {
+    opacity: 0.9;
+  }
+  78% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(120%, 0, 0) scaleX(0.75);
   }
 }
 
-@keyframes bilik-rule-pulse {
-  0%,
-  100% {
-    transform: scaleX(0.45);
-    opacity: 0.45;
+@keyframes bilik-rail-unfold {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
   }
-  50% {
+  to {
+    opacity: 1;
     transform: scaleX(1);
-    opacity: 0.95;
   }
 }
 
@@ -299,6 +314,10 @@
 }
 
 .kinetic-hero {
+  --hx: 0;
+  --hy: 0;
+  --spot-x: 50%;
+  --spot-y: 44%;
   position: relative;
   min-height: calc(100dvh - 124px);
   min-height: clamp(500px, calc(100dvh - 124px), 780px);
@@ -307,127 +326,261 @@
   align-items: center;
   justify-content: center;
   gap: 34px;
-  padding: 40px 20px 64px;
+  padding: 40px 20px 72px;
   overflow: hidden;
+  isolation: isolate;
 }
 
-/* Subtle photographic viewfinder crop corners */
+/* Pointer-tracked warm darkroom paper spotlight (desktop fine-pointer) */
+.kinetic-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    460px circle at var(--spot-x) var(--spot-y),
+    rgba(212, 155, 75, 0.13),
+    rgba(201, 42, 42, 0.04) 42%,
+    transparent 74%
+  );
+  transition: opacity 280ms ease;
+}
+
+/* Calibrated 35mm optical aperture reticle behind the wordmark */
+.kinetic-reticle {
+  position: absolute;
+  top: 47%;
+  left: 50%;
+  width: clamp(270px, 42vw, 440px);
+  height: clamp(270px, 42vw, 440px);
+  pointer-events: none;
+  z-index: 1;
+  color: rgba(24, 22, 21, 0.16);
+  transform: translate3d(
+      calc(-50% + var(--hx) * -14px),
+      calc(-50% + var(--hy) * -12px),
+      0
+    )
+    scale(1);
+  transition:
+    transform 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 260ms ease;
+}
+
+.kinetic-reticle-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.reticle-ring-outer {
+  transform-origin: 180px 180px;
+  animation: bilik-reticle-spin 34s linear infinite;
+}
+
+.reticle-bracket {
+  transform-origin: 180px 180px;
+  transition:
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    stroke 240ms ease;
+}
+
+/* Subtle photographic viewfinder crop corners that snap & focus-lock on CTA hover */
 .crop-mark {
   position: absolute;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   pointer-events: none;
-  border-color: rgba(24, 22, 21, 0.22);
+  border-color: rgba(24, 22, 21, 0.28);
   border-style: solid;
   border-width: 0;
+  z-index: 2;
+  animation: bilik-crop-lock 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease;
 }
 
 .crop-mark--tl {
+  --cm-x: -14px;
+  --cm-y: -14px;
   top: 18px;
-  left: 4px;
-  border-top-width: 1.5px;
-  border-left-width: 1.5px;
+  left: 6px;
+  border-top-width: 1.75px;
+  border-left-width: 1.75px;
 }
 
 .crop-mark--tr {
+  --cm-x: 14px;
+  --cm-y: -14px;
   top: 18px;
-  right: 4px;
-  border-top-width: 1.5px;
-  border-right-width: 1.5px;
+  right: 6px;
+  border-top-width: 1.75px;
+  border-right-width: 1.75px;
 }
 
 .crop-mark--bl {
+  --cm-x: -14px;
+  --cm-y: 14px;
   bottom: 18px;
-  left: 4px;
-  border-bottom-width: 1.5px;
-  border-left-width: 1.5px;
+  left: 6px;
+  border-bottom-width: 1.75px;
+  border-left-width: 1.75px;
 }
 
 .crop-mark--br {
+  --cm-x: 14px;
+  --cm-y: 14px;
   bottom: 18px;
-  right: 4px;
-  border-bottom-width: 1.5px;
-  border-right-width: 1.5px;
+  right: 6px;
+  border-bottom-width: 1.75px;
+  border-right-width: 1.75px;
+}
+
+/* Half-press camera shutter autofocus lock when hovering or focusing "Mulai Foto" */
+.kinetic-hero--focus-lock .crop-mark {
+  border-color: var(--accent);
+}
+
+.kinetic-hero--focus-lock .crop-mark--tl {
+  transform: translate3d(10px, 10px, 0);
+}
+
+.kinetic-hero--focus-lock .crop-mark--tr {
+  transform: translate3d(-10px, 10px, 0);
+}
+
+.kinetic-hero--focus-lock .crop-mark--bl {
+  transform: translate3d(10px, -10px, 0);
+}
+
+.kinetic-hero--focus-lock .crop-mark--br {
+  transform: translate3d(-10px, -10px, 0);
+}
+
+.kinetic-hero--focus-lock .kinetic-reticle {
+  color: rgba(201, 42, 42, 0.32);
+  transform: translate3d(
+      calc(-50% + var(--hx) * -8px),
+      calc(-50% + var(--hy) * -6px),
+      0
+    )
+    scale(0.92);
+}
+
+.kinetic-hero--focus-lock .reticle-bracket {
+  stroke: var(--accent);
+  transform: scale(0.88);
+}
+
+.kinetic-hero--focus-lock .kinetic-wordmark {
+  transform: translate3d(0, -3px, 0);
 }
 
 .kinetic-stage {
   position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 18px 28px;
+  padding: 12px 24px 8px;
   user-select: none;
+  transform: translate3d(calc(var(--hx) * 7px), calc(var(--hy) * 5px), 0);
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .kinetic-wordmark {
   position: relative;
   z-index: 2;
   margin: 0;
+  display: inline-flex;
+  align-items: baseline;
   font-family: var(--font-brand);
   font-weight: 700;
   font-size: clamp(5.2rem, 17.5vw, 13.5rem);
-  line-height: 0.94;
-  letter-spacing: -0.04em;
+  line-height: 0.96;
+  letter-spacing: -0.035em;
   color: #181615;
+  transition: transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.kinetic-char-mask {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0.05em 0.015em 0.08em;
+  margin: -0.05em -0.015em -0.08em;
+}
+
+.kinetic-char {
+  display: inline-block;
   background-image: linear-gradient(
     112deg,
     #181615 0%,
-    #181615 36%,
-    #b42323 47%,
-    #d49b4b 52%,
+    #181615 38%,
+    #b42323 48%,
+    #d49b4b 53%,
     #181615 62%,
     #181615 100%
   );
-  background-size: 260% 100%;
+  background-size: 280% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   animation:
-    bilik-light-sweep 6.4s cubic-bezier(0.45, 0, 0.55, 1) infinite,
-    bilik-breath 7.6s ease-in-out infinite;
+    bilik-char-unmask 680ms cubic-bezier(0.16, 1, 0.3, 1) calc(120ms + var(--char-i, 0) * 58ms) both,
+    bilik-light-sweep 7.2s cubic-bezier(0.45, 0, 0.55, 1) calc(820ms + var(--char-i, 0) * 95ms) infinite;
   will-change: transform, background-position;
 }
 
-.kinetic-echo {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  margin: 0;
-  font-family: var(--font-brand);
-  font-style: italic;
-  font-weight: 600;
-  font-size: clamp(5.2rem, 17.5vw, 13.5rem);
-  line-height: 0.94;
-  letter-spacing: -0.04em;
-  color: transparent;
-  -webkit-text-stroke: 1.25px #181615;
-  pointer-events: none;
-  z-index: 1;
-  translate: -50% -54%;
-  will-change: transform, opacity;
-}
-
-.kinetic-echo--a {
-  animation: bilik-echo-a 9.2s ease-in-out infinite;
-}
-
-.kinetic-echo--b {
-  -webkit-text-stroke-color: #b42323;
-  animation: bilik-echo-b 10.6s ease-in-out infinite;
-}
-
-.kinetic-shutter-rule {
-  display: block;
-  width: 124px;
-  height: 1.5px;
-  margin-top: 22px;
+/* Crisp single-pass optical shutter light sweep right after letter unmask settles */
+.kinetic-shutter-scan {
+  position: relative;
+  width: min(320px, 72vw);
+  height: 2px;
+  margin-top: 12px;
+  overflow: hidden;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #b42323, transparent);
-  animation: bilik-rule-pulse 7.6s ease-in-out infinite;
+}
+
+.kinetic-shutter-scan::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, #c92a2a 48%, #d49b4b 64%, transparent);
+  animation: bilik-shutter-scan 980ms cubic-bezier(0.16, 1, 0.3, 1) 480ms both;
+}
+
+.kinetic-film-rail {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #57534e;
+  white-space: nowrap;
+  animation: bilik-rail-unfold 560ms cubic-bezier(0.16, 1, 0.3, 1) 420ms both;
+}
+
+.kinetic-rail-line {
+  width: 34px;
+  height: 1px;
+  background: rgba(24, 22, 21, 0.24);
+}
+
+.kinetic-rail-tick {
+  width: 1px;
+  height: 8px;
+  background: rgba(24, 22, 21, 0.36);
 }
 
 .kinetic-actions {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -457,11 +610,17 @@
   border-color: #181615;
 }
 
-.kinetic-scroll-cue {
+.kinetic-bottom-bar {
   position: absolute;
   bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.kinetic-scroll-cue {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -485,6 +644,43 @@
 .kinetic-scroll-arrow {
   display: inline-block;
   animation: bilik-scroll-bob 2.6s ease-in-out infinite;
+}
+
+.kinetic-motion-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(24, 22, 21, 0.16);
+  background: rgba(255, 255, 255, 0.65);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #57534e;
+  white-space: nowrap;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.kinetic-motion-btn:hover {
+  color: #181615;
+  border-color: rgba(24, 22, 21, 0.36);
+  background: #ffffff;
+}
+
+.kinetic-motion-btn[aria-pressed='true'] {
+  background: #181615;
+  border-color: #181615;
+  color: #f5f3ee;
+}
+
+.kinetic-hero--paused .kinetic-char,
+.kinetic-hero--paused .reticle-ring-outer,
+.kinetic-hero--paused .kinetic-shutter-scan::after,
+.kinetic-hero--paused .kinetic-scroll-arrow {
+  animation-play-state: paused !important;
 }
 
 /* ---------- Panoramic Obsidian Darkroom Print Vitrine ---------- */
@@ -993,7 +1189,17 @@
   .kinetic-hero {
     min-height: calc(100dvh - 104px);
     gap: 28px;
-    padding: 32px 12px 58px;
+    padding: 32px 12px 68px;
+  }
+
+  .kinetic-film-rail {
+    gap: 7px;
+    font-size: 0.64rem;
+    letter-spacing: 0.09em;
+  }
+
+  .kinetic-rail-line {
+    width: 16px;
   }
 
   .kinetic-actions {
@@ -1050,22 +1256,30 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kinetic-wordmark {
+  .kinetic-char {
     animation: none !important;
     background-image: none;
     -webkit-text-fill-color: #181615;
     color: #181615;
     transform: none !important;
+    opacity: 1 !important;
   }
 
-  .kinetic-echo,
-  .kinetic-shutter-rule,
+  .reticle-ring-outer,
+  .crop-mark,
+  .kinetic-film-rail,
+  .kinetic-shutter-scan::after,
   .kinetic-scroll-arrow {
     animation: none !important;
   }
 
-  .kinetic-echo {
-    opacity: 0.08;
+  .kinetic-stage,
+  .kinetic-reticle {
+    transform: none !important;
+  }
+
+  .kinetic-reticle {
+    transform: translate(-50%, -50%) !important;
   }
 
   .vitrine-spread {
