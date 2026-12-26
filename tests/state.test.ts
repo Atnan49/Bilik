@@ -38,7 +38,7 @@ describe('session state machine', () => {
     expect(state.layoutId).toBe('double-8');
     expect(state.slots).toHaveLength(8);
     expect(state.filterId).toBe('flash');
-    expect(state.templateId).toBe('box-polka');
+    expect(state.templateId).toBe('love-letter');
     expect(state.title).toBe('Bilik Foto');
     expect(state.showCutGuide).toBe(true);
     expect(state.exportFormat).toBe('png');

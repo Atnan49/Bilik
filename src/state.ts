@@ -41,7 +41,7 @@ export function createInitialState(): AppState {
     mirror: true,
     facingMode: 'user',
     flashEnabled: true,
-    templateId: 'box-polka',
+    templateId: 'love-letter',
     filterId: 'flash',
     title: 'Bilik Foto',
     showDate: true,

@@ -42,6 +42,8 @@ function createMock2dContext() {
     closePath: rec('closePath'),
     moveTo: rec('moveTo'),
     lineTo: rec('lineTo'),
+    quadraticCurveTo: rec('quadraticCurveTo'),
+    bezierCurveTo: rec('bezierCurveTo'),
     arc: rec('arc'),
     ellipse: rec('ellipse'),
     rect: rec('rect'),
@@ -155,7 +157,7 @@ describe('Canvas strip renderer, crop pan, caching, and slicing', () => {
       return createMock2dContext().ctx;
     });
 
-    const demo = createDemoSampleStrip('double-8', 'box-polka', 0.2);
+    const demo = createDemoSampleStrip('double-8', 'love-letter', 0.2);
     expect(demo.width).toBe(240);
     expect(demo.height).toBe(360);
     expect(createdDimensions.some(([w, h]) => w === 1200 && h === 1800)).toBe(false);
@@ -183,7 +185,7 @@ describe('Canvas strip renderer, crop pan, caching, and slicing', () => {
       target,
       {
         layoutId: 'double-8',
-        templateId: 'box-polka',
+        templateId: 'love-letter',
         filterId: 'original',
         slots: Array.from({ length: 8 }, () => null),
         title: 'Bilik',

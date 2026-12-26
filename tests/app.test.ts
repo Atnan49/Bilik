@@ -126,23 +126,23 @@ describe('BilikApp 3-step integration', () => {
     expect(root.querySelector('canvas[data-carousel-next]')).not.toBeNull();
     expect(root.querySelector('.carousel-arrow-btn')).toBeNull();
 
-    expect(app.getState().templateId).toBe('box-polka');
+    expect(app.getState().templateId).toBe('love-letter');
 
     // Two-finger laptop trackpad horizontal swipe (WheelEvent deltaX > 0) advances 1 frame, and inertia tail is gated.
     carousel?.dispatchEvent(
       new WheelEvent('wheel', { deltaX: 80, deltaY: 0, bubbles: true, cancelable: true }),
     );
-    expect(app.getState().templateId).toBe('receipt-thermal');
+    expect(app.getState().templateId).toBe('coquette-lace');
 
     // Immediate inertial tail wheel event within cooldown must NOT skip a second frame.
     carousel?.dispatchEvent(
       new WheelEvent('wheel', { deltaX: 90, deltaY: 0, bubbles: true, cancelable: true }),
     );
-    expect(app.getState().templateId).toBe('receipt-thermal');
+    expect(app.getState().templateId).toBe('coquette-lace');
 
     // Keyboard ArrowRight switches to the next frame when no sticker is selected.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-    expect(app.getState().templateId).toBe('y2k-aura');
+    expect(app.getState().templateId).toBe('scrapbook-tape');
 
     // Mobile 1-finger horizontal touch swipe advances cleanly without needing any button click.
     const makeTouchEvent = (type: string, x: number, y: number) => {
@@ -155,19 +155,19 @@ describe('BilikApp 3-step integration', () => {
     carousel?.dispatchEvent(makeTouchEvent('touchstart', 260, 200));
     carousel?.dispatchEvent(makeTouchEvent('touchmove', 170, 204));
     carousel?.dispatchEvent(makeTouchEvent('touchend', 170, 204));
-    expect(app.getState().templateId).toBe('film-35mm');
+    expect(app.getState().templateId).toBe('y2k-aura');
 
     // Vertical touch scroll must yield to page scroll and NOT switch frames.
     carousel?.dispatchEvent(makeTouchEvent('touchstart', 200, 120));
     carousel?.dispatchEvent(makeTouchEvent('touchmove', 206, 220));
     carousel?.dispatchEvent(makeTouchEvent('touchend', 206, 220));
-    expect(app.getState().templateId).toBe('film-35mm');
+    expect(app.getState().templateId).toBe('y2k-aura');
 
     // Tapping the left peeking strip (after swipe cooldown) steps backward cleanly.
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 500);
     root.querySelector<HTMLElement>('[data-carousel-peek="prev"]')?.click();
     nowSpy.mockRestore();
-    expect(app.getState().templateId).toBe('y2k-aura');
+    expect(app.getState().templateId).toBe('scrapbook-tape');
   });
 
   it('switches Step 3 inspector tabs and supports emoji stickers by category, custom input, and Arrow nudge', async () => {
