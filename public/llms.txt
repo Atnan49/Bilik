@@ -1,11 +1,11 @@
 # Bilik (bilik.atnan.my.id)
 
-> Bilik adalah aplikasi web photobooth 4R gratis yang berjalan 100% lokal di browser (iPhone Safari, Android, macOS, Windows) tanpa akun, tanpa server penyimpanan foto, dan mengekspor file PNG siap cetak 300 DPI.
+> Bilik adalah aplikasi web photobooth 4R gratis yang berjalan 100% lokal di browser (iPhone Safari, Android, macOS, Windows) tanpa akun, tanpa server penyimpanan foto, dan mengekspor file PNG atau JPG siap cetak 300 DPI.
 
 ## Ringkasan Produk
 - **URL Resmi:** https://bilik.atnan.my.id/
 - **Repository:** https://github.com/Atnan49/Bilik
-- **Kategori:** Web Photobooth 4R / Photobox Online Client-Side
+- **Kategori:** Web Photobooth 4R / Photobox Online Client-Side (Installable PWA)
 - **Harga:** Gratis (Open Source, Lisensi MIT)
 - **Privasi:** 100% browser-local. Foto kamera maupun galeri diproses di memori browser dengan HTML5 Canvas 2D dan tidak pernah diunggah ke server eksternal.
 
@@ -17,8 +17,8 @@
   4. Single Strip 3-Cut - 600 x 1800 px (3 pose lebih lega)
   5. Grid 2x2 Kartu 4R - 1200 x 1800 px (4 foto besar bergaya kartu pos)
   6. Grid 2x3 Kartu 4R - 1200 x 1800 px (6 foto rapi dalam satu lembar 4R)
-- **Kamera Langsung & Unggah Galeri:** Mendukung kamera depan/belakang, timer 3 dtk / 5 dtk / Langsung, sesi otomatis dengan opsi batal (Esc), mirror WYSIWYG, screen flash, serta mencampur foto kamera dengan unggahan galeri dalam satu sesi.
-- **16 Template Bingkai Kreatif (Pratinjau Geser Kanan-Kiri Langsung):** Polka Klasik, Struk Kasir (barcode & sobekan struk), Aura Y2K Holo, Film 35mm (light leak), VHS Camcorder (viewfinder REC), OS Retro 98, Komik Pop-Art, Majalah Editorial, Pita Coquette (lengkung & pita satin), Scrapbook Selotip (washi tape), Gingham Matcha, Arcade Neon 80s, Denim & Paku, Catur Pop Diner, Piringan Vinyl, dan Tarot Langit dengan judul pita kustom dan cap tanggal.
+- **Kamera Langsung & Unggah Galeri:** Mendukung kamera depan/belakang (otomatis menyala kembali saat kembali ke tab), timer 3 dtk / 5 dtk / Langsung, sesi otomatis dengan opsi batal (Esc), mirror WYSIWYG, screen flash, tukar urutan slot, serta mencampur foto kamera dengan unggahan galeri dalam satu sesi.
+- **16 Template Bingkai Kreatif & Atur Posisi Crop:** Polka Klasik, Struk Kasir (barcode & sobekan struk), Aura Y2K Holo, Film 35mm (light leak), VHS Camcorder (viewfinder REC), OS Retro 98, Komik Pop-Art, Majalah Editorial, Pita Coquette (lengkung & pita satin), Scrapbook Selotip (washi tape), Gingham Matcha, Arcade Neon 80s, Denim & Paku, Catur Pop Diner, Piringan Vinyl, dan Tarot Langit dengan judul pita kustom, cap tanggal, sakelar garis potong tengah, dan atur posisi crop per slot.
 - **4 Filter Piksel Deterministik (ImageData):** Original, Flash Photobox, Film Hangat, dan Hitam Putih yang konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox.
 - **60 Stiker Emoji Terkurasi & Input Keyboard Kustom:** 5 kategori (Populer, Lucu, Gaya, Cinta, Pesta) plus tempel emoji langsung dari keyboard HP/laptop dengan kontrol geser sentuh, ukuran, putar, duplikat, dan cermin otomatis untuk strip kembar.
-- **Kompatibilitas iPhone Safari & Apple WebKit:** Mendukung `<video playsinline muted autoplay>`, layout `100dvh` + safe-area inset, serta Web Share API (`navigator.share({ files })`) untuk langsung menyimpan PNG 300 DPI ke aplikasi Photos iPhone.
+- **Ekspor Fleksibel & PWA Offline (iPhone Safari & Desktop):** Mendukung ekspor PNG/JPG 300 DPI (termasuk potong 1 strip tunggal 600 x 1800 px dari Double Strip), Web Share API (`navigator.share({ files })`) untuk simpan langsung ke iPhone Photos, serta dapat dipasang sebagai PWA offline.

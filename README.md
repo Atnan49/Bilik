@@ -14,18 +14,18 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
   - `Grid 2x2 Kartu 4R` (`1200 x 1800 px`, 4 foto besar gaya kartu pos)
   - `Grid 2x3 Kartu 4R` (`1200 x 1800 px`, 6 pose rapi dalam satu lembar 4R)
 - **Kamera Langsung & Unggah Galeri (Bisa Dicampur):**
-  - Hitung mundur (`3 dtk`, `5 dtk`, `Langsung`), sesi foto otomatis dengan jeda pose minimal `1.5 dtk` dan opsi batal (`Batalkan Sesi` / `Esc`), mirror WYSIWYG (otomatis nonaktif saat kamera belakang), screen flash, serta kontrol `Ulangi`, `Ganti`, dan `Hapus` per slot.
+  - Hitung mundur (`3 dtk`, `5 dtk`, `Langsung`), sesi foto otomatis dengan jeda pose minimal `1.5 dtk` dan opsi batal (`Batalkan Sesi` / `Esc`), kamera otomatis menyala ulang saat kembali ke tab, mirror WYSIWYG (otomatis nonaktif saat kamera belakang), screen flash, serta kontrol `Ulangi`, `Ganti`, `Tukar` urutan slot, dan `Hapus` per slot.
   - Unggah banyak foto sekaligus (drag-and-drop atau pemilih galeri) dengan validasi format gambar & batas `20 MB` per file.
-- **16 Template Bingkai Kreatif + Pratinjau Geser Kanan-Kiri Langsung:**
+- **16 Template Bingkai Kreatif + Atur Posisi Crop + Pratinjau Geser Kanan-Kiri:**
   - `Polka Klasik`, `Struk Kasir` (sobekan struk & barcode), `Aura Y2K Holo`, `Film 35mm` (light leak analog), `VHS Camcorder` (viewfinder REC), `OS Retro 98`, `Komik Pop-Art`, `Majalah Editorial`, `Pita Coquette` (jendela lengkung & pita satin), `Scrapbook Selotip` (washi tape), `Gingham Matcha`, `Arcade Neon 80s`, `Denim & Paku`, `Catur Pop Diner`, `Piringan Vinyl`, dan `Tarot Langit`.
-  - Pengguna dapat langsung **menggeser kanan/kiri pada pratinjau hasil foto** dengan sentuh jari di HP maupun gestur dua jari di trackpad laptop (dengan bingkai sebelum/sesudah ikut mengintip, tanpa tombol panah) maupun melompat cepat lewat daftar tema, lengkap dengan garis bantu potong (`x = 600`), judul pita yang dapat diedit, dan sakelar cap tanggal (`DD.MM.YY`).
+  - Pengguna dapat langsung **menggeser kanan/kiri pada pratinjau hasil foto** dengan sentuh jari di HP maupun gestur dua jari di trackpad laptop (dengan bingkai sebelum/sesudah ikut mengintip, tanpa tombol panah) maupun melompat cepat lewat daftar tema, lengkap dengan sakelar garis bantu potong (`x = 600`), judul pita yang dapat diedit, sakelar cap tanggal (`DD.MM.YY`), serta tab `Posisi` untuk menggeser crop tiap foto (anti kepala terpotong) dan menukar urutan slot.
 - **4 Filter Foto Berbasis Piksel (`ImageData`):**
   - `Original`, `Flash Photobox` (default), `Film Hangat`, dan `Hitam Putih`, konsisten di Safari iOS, Safari macOS, Chrome, dan Firefox tanpa bergantung pada `ctx.filter`.
 - **60 Stiker Emoji Terkurasi & Input Emoji Keyboard:**
   - 5 kategori emoji (`Populer`, `Lucu`, `Gaya`, `Cinta`, `Pesta`) dengan 12 pilihan per kategori, ditambah input emoji/teks singkat langsung dari keyboard HP atau laptop.
   - Mendukung geser sentuh/tetikus (`Pointer Events`), ubah ukuran, putar, duplikat, hapus, geser halus dengan tombol panah keyboard, serta opsi `Duplikat stiker ke 2 strip` pada layout `Double Strip 4 Kembar`.
-- **Kompatibel Apple WebKit / iOS Safari:**
-  - `<video playsinline muted autoplay>`, tata letak `100dvh` + `env(safe-area-inset-bottom)`, ekspor `navigator.share({ files })` untuk simpan langsung ke iPhone Photos (dengan fallback salin ke clipboard di desktop), dan pembersihan memori `ImageBitmap.close()` / `URL.revokeObjectURL()`.
+- **Kompatibel Apple WebKit / iOS Safari & Installable PWA (Offline Ready):**
+  - `<video playsinline muted autoplay>`, tata letak `100dvh` + `env(safe-area-inset-bottom)`, ekspor PNG atau JPG 300 DPI (termasuk unduh **1 Strip Tunggal 600 x 1800** dari Double Strip), `navigator.share({ files })` untuk simpan langsung ke iPhone Photos (dengan fallback salin ke clipboard di desktop), Service Worker offline cache, dan pembersihan memori `ImageBitmap.close()` / `URL.revokeObjectURL()`.
 
 ## Arsitektur & Stack
 
@@ -44,7 +44,9 @@ Bilik mengubah browser iPhone, Android, tablet, atau desktop menjadi photobox re
 | `src/state.ts` | Mesin status sesi murni (pindah layout aman, cursor slot wrap-around, CRUD stiker) |
 | `src/media.ts` | Validasi file gambar (`<= 20 MB`), dekoder EXIF-safe, dan pelepasan resource |
 | `src/camera.ts` | Siklus hidup `getUserMedia` ramah iOS Safari, mirror capture, dan audio shutter |
-| `src/exporter.ts` | Generator nama file, ekspor PNG 300 DPI, Web Share API, dan fallback clipboard |
+| `src/exporter.ts` | Generator nama file, ekspor PNG/JPG 300 DPI, Web Share API, dan fallback clipboard |
+| `src/carousel-gestures.ts` | Pengendali gestur usap carousel (wheel, touch, pointer) & seret stiker |
+| `src/views/landing.ts` | Tampilan beranda Editorial Atelier, vitrine 5 cetak, dan kontrol jeda animasi |
 | `src/app.ts`, `src/styles/main.css` | Pengendali UI 3 langkah bergaya iOS Retro Moderen & responsif 3 breakpoint |
 
 ## Menjalankan Secara Lokal

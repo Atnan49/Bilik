@@ -111,14 +111,61 @@ describe('16 procedural Canvas 2D frame templates', () => {
     }
   });
 
-  it('draws a dashed center cut guide at x=600 for same-background double strips', () => {
+  it('draws a dashed center cut guide at x=600 by default and hides it when showCutGuide is false', () => {
     const doubleLayout = LAYOUTS[0]!;
     const { ctx, calls } = createRecordingContext();
     drawTemplateBackground(ctx, doubleLayout, getTemplate('receipt-thermal'));
-    drawTemplateOverlay(ctx, doubleLayout, getTemplate('receipt-thermal'), 'Bilik Foto', null);
+    drawTemplateOverlay(ctx, doubleLayout, getTemplate('receipt-thermal'), 'Bilik Foto', null, true);
 
     const cutMove = calls.find((c) => c.op === 'moveTo' && c.args[0] === 600);
     expect(cutMove).toBeDefined();
+
+    const noGuide = createRecordingContext();
+    drawTemplateOverlay(
+      noGuide.ctx,
+      doubleLayout,
+      getTemplate('receipt-thermal'),
+      'Bilik Foto',
+      null,
+      false,
+    );
+    expect(noGuide.calls.find((c) => c.op === 'moveTo' && c.args[0] === 600)).toBeUndefined();
+  });
+
+  it('numbers Film 35mm frames symmetrically (01A-04A) on double-4-twin and clears Tarot moons around long titles', () => {
+    const twinLayout = LAYOUTS[1]!;
+    const filmRec = createRecordingContext();
+    drawTemplateOverlay(filmRec.ctx, twinLayout, getTemplate('film-35mm'), 'Bilik', '26.12.26');
+    const frameLabels = filmRec.calls
+      .filter((c) => c.op === 'fillText' && String(c.args[0]).startsWith('▶ '))
+      .map((c) => String(c.args[0]));
+    expect(frameLabels).toEqual([
+      '▶ 01A',
+      '▶ 02A',
+      '▶ 03A',
+      '▶ 04A',
+      '▶ 01A',
+      '▶ 02A',
+      '▶ 03A',
+      '▶ 04A',
+    ]);
+
+    const single4 = LAYOUTS[2]!;
+    const tarotRec = createRecordingContext();
+    drawTemplateOverlay(
+      tarotRec.ctx,
+      single4,
+      getTemplate('tarot-night'),
+      'WISUDA TEKNIK INFORMATIKA',
+      '26.12.26',
+    );
+    // Crescent moons sit at cx +/- moonOffset; for a 25-char title they must clear beyond +/-150px.
+    const moonArcs = tarotRec.calls.filter((c) => c.op === 'arc' && c.args[2] === 14);
+    expect(moonArcs).toHaveLength(2);
+    const leftMoonX = Number(moonArcs[0]!.args[0]);
+    const rightMoonX = Number(moonArcs[1]!.args[0]);
+    expect(300 - leftMoonX).toBeGreaterThan(150);
+    expect(rightMoonX - 300).toBeGreaterThan(150);
   });
 
   it('clips arched cameo photo windows on coquette-lace and tarot-night', () => {

@@ -12,6 +12,8 @@ import {
   removeSticker,
   selectLayout,
   setSlotPhoto,
+  swapSlotPhotos,
+  updateSlotCrop,
   updateSticker,
 } from '../src/state';
 import type { PhotoSlot } from '../src/types';
@@ -38,6 +40,8 @@ describe('session state machine', () => {
     expect(state.filterId).toBe('flash');
     expect(state.templateId).toBe('box-polka');
     expect(state.title).toBe('Bilik Foto');
+    expect(state.showCutGuide).toBe(true);
+    expect(state.exportFormat).toBe('png');
     expect(isReadyForEditor(state)).toBe(false);
   });
 
@@ -126,5 +130,25 @@ describe('session state machine', () => {
     state = clearStickers(state);
     expect(state.stickers).toHaveLength(0);
     expect(state.selectedStickerId).toBeNull();
+  });
+
+  it('swaps slot photos safely and clamps per-slot crop pan offsets in [-1, 1]', () => {
+    let state = createInitialState();
+    state = setSlotPhoto(state, 0, makePhoto('p0')).state;
+    state = setSlotPhoto(state, 2, makePhoto('p2')).state;
+
+    state = updateSlotCrop(state, 0, { cropX: -2.4, cropY: 0.356 });
+    expect(state.slots[0]?.cropX).toBe(-1);
+    expect(state.slots[0]?.cropY).toBe(0.36);
+
+    const swapped = swapSlotPhotos(state, 0, 2);
+    expect(swapped.slots[0]?.id).toBe('p2');
+    expect(swapped.slots[2]?.id).toBe('p0');
+    expect(swapped.slots[2]?.cropY).toBe(0.36);
+    expect(swapped.activeSlotIndex).toBe(2);
+
+    // Out-of-bounds or same-index swap returns unchanged state reference.
+    expect(swapSlotPhotos(swapped, 1, 1)).toBe(swapped);
+    expect(swapSlotPhotos(swapped, -1, 2)).toBe(swapped);
   });
 });

@@ -2,7 +2,7 @@ import { applyPixelFilter, getFilterVignetteAlpha } from './filters';
 import { computeCoverCrop, getLayout } from './layouts';
 import { drawStickers } from './stickers';
 import { applySlotClip, drawTemplateBackground, drawTemplateOverlay, getTemplate } from './templates';
-import type { FilterId, LayoutId, PhotoSlot, StickerItem, TemplateId } from './types';
+import type { FilterId, LayoutId, LayoutSpec, PhotoSlot, StickerItem, TemplateId } from './types';
 
 export interface RenderStripOptions {
   readonly layoutId: LayoutId;
@@ -11,6 +11,7 @@ export interface RenderStripOptions {
   readonly slots: readonly (PhotoSlot | null)[];
   readonly title: string;
   readonly dateText: string | null;
+  readonly showCutGuide?: boolean;
   readonly stickers?: readonly StickerItem[];
   readonly selectedStickerId?: string | null;
   readonly mirrorStickersOnTwin?: boolean;
@@ -18,6 +19,11 @@ export interface RenderStripOptions {
   /** Optional per-slot filtered bitmap cache so swiping through 16 templates never repeats pixel loops. */
   readonly filteredSlotCache?: Map<string, HTMLCanvasElement>;
 }
+
+type BaseStripOptions = Omit<
+  RenderStripOptions,
+  'stickers' | 'selectedStickerId' | 'mirrorStickersOnTwin' | 'includeSelection'
+>;
 
 function drawSlotPhoto(
   ctx: CanvasRenderingContext2D,
@@ -30,14 +36,16 @@ function drawSlotPhoto(
   cache?: Map<string, HTMLCanvasElement>,
 ): void {
   const { source, width, height } = slotPhoto.image;
-  const crop = computeCoverCrop(width, height, dstW, dstH);
+  const panX = slotPhoto.cropX ?? 0;
+  const panY = slotPhoto.cropY ?? 0;
+  const crop = computeCoverCrop(width, height, dstW, dstH, panX, panY);
 
   if (filterId === 'original') {
     ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, dstX, dstY, dstW, dstH);
     return;
   }
 
-  const cacheKey = `${slotPhoto.id}|${filterId}|${dstW}x${dstH}`;
+  const cacheKey = `${slotPhoto.id}|${filterId}|${dstW}x${dstH}|${panX.toFixed(2)},${panY.toFixed(2)}`;
   const cached = cache?.get(cacheKey);
   if (cached) {
     ctx.drawImage(cached, dstX, dstY, dstW, dstH);
@@ -100,25 +108,12 @@ function drawEmptySlotPlaceholder(
   ctx.restore();
 }
 
-export function renderBaseStripToCanvas(
-  canvas: HTMLCanvasElement,
-  options: Omit<
-    RenderStripOptions,
-    'stickers' | 'selectedStickerId' | 'mirrorStickersOnTwin' | 'includeSelection'
-  >,
+function paintBaseStrip(
+  ctx: CanvasRenderingContext2D,
+  layout: LayoutSpec,
+  options: BaseStripOptions,
 ): void {
-  const layout = getLayout(options.layoutId);
   const template = getTemplate(options.templateId);
-
-  if (canvas.width !== layout.canvasWidth) canvas.width = layout.canvasWidth;
-  if (canvas.height !== layout.canvasHeight) canvas.height = layout.canvasHeight;
-
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  if (typeof ctx.setTransform === 'function') {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-  }
   drawTemplateBackground(ctx, layout, template);
 
   for (const slot of layout.slots) {
@@ -149,7 +144,32 @@ export function renderBaseStripToCanvas(
     ctx.restore();
   }
 
-  drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+  drawTemplateOverlay(
+    ctx,
+    layout,
+    template,
+    options.title,
+    options.dateText,
+    options.showCutGuide ?? true,
+  );
+}
+
+export function renderBaseStripToCanvas(
+  canvas: HTMLCanvasElement,
+  options: BaseStripOptions,
+): void {
+  const layout = getLayout(options.layoutId);
+
+  if (canvas.width !== layout.canvasWidth) canvas.width = layout.canvasWidth;
+  if (canvas.height !== layout.canvasHeight) canvas.height = layout.canvasHeight;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  if (typeof ctx.setTransform === 'function') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  paintBaseStrip(ctx, layout, options);
 }
 
 /** Lightweight scaled render for peeking prev/next carousel slides to stay low-RAM on iOS Safari. */
@@ -159,7 +179,6 @@ export function renderScaledStripToCanvas(
   scale = 0.45,
 ): void {
   const layout = getLayout(options.layoutId);
-  const template = getTemplate(options.templateId);
   const w = Math.max(1, Math.round(layout.canvasWidth * scale));
   const h = Math.max(1, Math.round(layout.canvasHeight * scale));
 
@@ -176,35 +195,7 @@ export function renderScaledStripToCanvas(
   ctx.clearRect(0, 0, w, h);
   ctx.scale(scale, scale);
 
-  drawTemplateBackground(ctx, layout, template);
-  for (const slot of layout.slots) {
-    const photo = options.slots[slot.sourceIndex] ?? null;
-    ctx.save();
-    applySlotClip(ctx, slot, template);
-    if (photo) {
-      drawSlotPhoto(
-        ctx,
-        photo,
-        slot.x,
-        slot.y,
-        slot.width,
-        slot.height,
-        options.filterId,
-        options.filteredSlotCache,
-      );
-    } else {
-      drawEmptySlotPlaceholder(
-        ctx,
-        slot.x,
-        slot.y,
-        slot.width,
-        slot.height,
-        `Slot ${slot.sourceIndex + 1}`,
-      );
-    }
-    ctx.restore();
-  }
-  drawTemplateOverlay(ctx, layout, template, options.title, options.dateText);
+  paintBaseStrip(ctx, layout, options);
 
   if (options.stickers && options.stickers.length > 0) {
     drawStickers(ctx, options.stickers, layout, {
@@ -235,6 +226,9 @@ export function renderStripToCanvas(
     preRenderedBase.width === layout.canvasWidth &&
     preRenderedBase.height === layout.canvasHeight
   ) {
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(preRenderedBase, 0, 0);
   } else {
@@ -248,6 +242,32 @@ export function renderStripToCanvas(
       includeSelection: options.includeSelection ?? false,
     });
   }
+}
+
+/** Slices the left 600x1800 strip out of a 4R double-strip canvas for ready-to-share vertical posts. */
+export function renderSingleStripSlice(
+  sourceCanvas: HTMLCanvasElement,
+  layout: LayoutSpec,
+): HTMLCanvasElement {
+  const targetWidth = layout.isDoubleStrip ? Math.round(layout.canvasWidth / 2) : layout.canvasWidth;
+  const out = document.createElement('canvas');
+  out.width = targetWidth;
+  out.height = layout.canvasHeight;
+  const octx = out.getContext('2d');
+  if (octx) {
+    octx.drawImage(
+      sourceCanvas,
+      0,
+      0,
+      targetWidth,
+      layout.canvasHeight,
+      0,
+      0,
+      targetWidth,
+      layout.canvasHeight,
+    );
+  }
+  return out;
 }
 
 export function renderFilterThumbnail(
@@ -335,16 +355,13 @@ function createDemoPoseCanvas(seed: number): HTMLCanvasElement {
   return c;
 }
 
-export function createDemoSampleStrip(
-  layoutId: LayoutId,
-  templateId: TemplateId,
-  scale = 0.25,
-): HTMLCanvasElement {
-  const layout = getLayout(layoutId);
-  const full = document.createElement('canvas');
-  const demoSlots: PhotoSlot[] = Array.from({ length: layout.slotCount }, (_, idx) => {
+const cachedDemoPoseSlots = new Map<number, PhotoSlot>();
+
+function getDemoPoseSlot(idx: number): PhotoSlot {
+  let slot = cachedDemoPoseSlots.get(idx);
+  if (!slot) {
     const pose = createDemoPoseCanvas(idx + 1);
-    return {
+    slot = {
       id: `demo-${idx}`,
       image: {
         source: pose,
@@ -354,23 +371,34 @@ export function createDemoSampleStrip(
         close: () => {},
       },
     };
-  });
-
-  renderStripToCanvas(full, {
-    layoutId,
-    templateId,
-    filterId: 'original',
-    slots: demoSlots,
-    title: 'Bilik Foto',
-    dateText: '01.12.26',
-  });
-
-  const out = document.createElement('canvas');
-  out.width = Math.round(layout.canvasWidth * scale);
-  out.height = Math.round(layout.canvasHeight * scale);
-  const octx = out.getContext('2d');
-  if (octx) {
-    octx.drawImage(full, 0, 0, out.width, out.height);
+    cachedDemoPoseSlots.set(idx, slot);
   }
+  return slot;
+}
+
+export function createDemoSampleStrip(
+  layoutId: LayoutId,
+  templateId: TemplateId,
+  scale = 0.25,
+): HTMLCanvasElement {
+  const layout = getLayout(layoutId);
+  const demoSlots: PhotoSlot[] = Array.from({ length: layout.slotCount }, (_, idx) =>
+    getDemoPoseSlot(idx),
+  );
+
+  // Render directly at target thumbnail scale so iOS Safari never allocates throwaway 1200x1800 canvases.
+  const out = document.createElement('canvas');
+  renderScaledStripToCanvas(
+    out,
+    {
+      layoutId,
+      templateId,
+      filterId: 'original',
+      slots: demoSlots,
+      title: 'Bilik Foto',
+      dateText: '01.12.26',
+    },
+    scale,
+  );
   return out;
 }
