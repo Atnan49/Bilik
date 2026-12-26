@@ -30,7 +30,8 @@ export type StickerCategoryId = 'populer' | 'lucu' | 'gaya' | 'cinta' | 'pesta';
 
 export type StepId = 'landing' | 'layout' | 'capture' | 'editor';
 export type CaptureMode = 'camera' | 'upload';
-export type EditorTab = 'frame' | 'filter' | 'sticker';
+export type EditorTab = 'frame' | 'crop' | 'filter' | 'sticker';
+export type ExportFormat = 'png' | 'jpeg';
 export type CameraTimerSeconds = 0 | 3 | 5;
 export type CameraFacing = 'user' | 'environment';
 
@@ -111,6 +112,9 @@ export interface DecodedImage {
 export interface PhotoSlot {
   readonly id: string;
   readonly image: DecodedImage;
+  /** Normalized crop pan offset in [-1, 1]; 0 keeps exact center crop. */
+  readonly cropX?: number;
+  readonly cropY?: number;
 }
 
 export interface StickerItem {
@@ -140,6 +144,8 @@ export interface AppState {
   readonly filterId: FilterId;
   readonly title: string;
   readonly showDate: boolean;
+  readonly showCutGuide: boolean;
+  readonly exportFormat: ExportFormat;
   readonly stickers: readonly StickerItem[];
   readonly selectedStickerId: string | null;
   readonly mirrorStickersOnTwin: boolean;

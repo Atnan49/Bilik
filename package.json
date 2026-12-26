@@ -1,6 +1,6 @@
 {
   "name": "bilik-photobooth",
-  "version": "1.0.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Browser-based retro-modern 4R photobooth web app (bilik.atnan.my.id).",

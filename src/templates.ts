@@ -1162,7 +1162,7 @@ function drawBandTypography(
     }
     if (cleanTitle) {
       const base = band.width > 700 ? 94 : 76;
-      fitFontSize(ctx, cleanTitle, base, 38, (s) => `${s}px "Great Vibes", "Playfair Display", Georgia, serif`, maxTextW - 36);
+      fitFontSize(ctx, cleanTitle, base, 24, (s) => `${s}px "Great Vibes", "Playfair Display", Georgia, serif`, maxTextW - 36);
       const measured = ctx.measureText(cleanTitle).width;
       const titleY = dateText ? cy - 12 : cy;
       ctx.fillStyle = plaqueInk;
@@ -1516,14 +1516,18 @@ function drawBandTypography(
   }
 
   // Tarot Langit Malam
-  drawCrescentMoon(ctx, cx - 150, cy - 10, 14, '#F3CF7A', '#0E1329', false);
-  drawCrescentMoon(ctx, cx + 150, cy - 10, 14, '#F3CF7A', '#0E1329', true);
-
+  let moonOffset = 120;
   if (cleanTitle) {
-    fitFontSize(ctx, cleanTitle.toUpperCase(), 42, 22, (s) => `italic 700 ${s}px "Playfair Display", Georgia, serif`, maxTextW - 60);
+    const upper = cleanTitle.toUpperCase();
+    fitFontSize(ctx, upper, 42, 22, (s) => `italic 700 ${s}px "Playfair Display", Georgia, serif`, maxTextW - 76);
+    const measured = ctx.measureText(upper).width;
+    moonOffset = Math.min(band.width / 2 - 46, Math.max(108, measured / 2 + 34));
     ctx.fillStyle = '#F3CF7A';
-    ctx.fillText(cleanTitle.toUpperCase(), cx, dateText ? cy - 14 : cy);
+    ctx.fillText(upper, cx, dateText ? cy - 14 : cy);
   }
+  const moonY = dateText ? cy - 14 : cy;
+  drawCrescentMoon(ctx, cx - moonOffset, moonY, 14, '#F3CF7A', '#0E1329', false);
+  drawCrescentMoon(ctx, cx + moonOffset, moonY, 14, '#F3CF7A', '#0E1329', true);
   if (dateText) {
     ctx.fillStyle = '#C6D0EA';
     ctx.font = '600 18px "IBM Plex Mono", monospace';
@@ -1539,6 +1543,7 @@ export function drawTemplateOverlay(
   template: TemplateSpec,
   title: string,
   dateText: string | null,
+  showCutGuide = true,
 ): void {
   const cleanTitle = title.trim();
   const cols = getColumnRanges(layout);
@@ -1552,8 +1557,8 @@ export function drawTemplateOverlay(
     ctx.font = '600 20px "IBM Plex Mono", monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
-    layout.slots.forEach((slot, idx) => {
-      const code = `▶ ${String(idx + 1).padStart(2, '0')}A`;
+    layout.slots.forEach((slot) => {
+      const code = `▶ ${String(slot.sourceIndex + 1).padStart(2, '0')}A`;
       ctx.fillText(code, slot.x + 2, slot.y - 6);
     });
 
@@ -1677,7 +1682,7 @@ export function drawTemplateOverlay(
   // Subtle dashed center cut guide on same-background double strips so 4R prints split cleanly.
   const sameBgDouble =
     layout.isDoubleStrip && template.style !== 'polka' && template.style !== 'checker';
-  if (sameBgDouble) {
+  if (showCutGuide && sameBgDouble) {
     const midX = layout.canvasWidth / 2;
     const isDarkBg =
       template.style === 'film' ||

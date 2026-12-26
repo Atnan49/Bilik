@@ -154,11 +154,50 @@ export interface CropRect {
   readonly sh: number;
 }
 
+function clampPan(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  if (v < -1) return -1;
+  if (v > 1) return 1;
+  return v;
+}
+
+export function getCoverCropSlack(
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number,
+): { readonly canPanX: boolean; readonly canPanY: boolean } {
+  if (
+    !Number.isFinite(srcW) ||
+    !Number.isFinite(srcH) ||
+    !Number.isFinite(dstW) ||
+    !Number.isFinite(dstH) ||
+    srcW <= 0 ||
+    srcH <= 0 ||
+    dstW <= 0 ||
+    dstH <= 0
+  ) {
+    return { canPanX: false, canPanY: false };
+  }
+
+  const srcAspect = srcW / srcH;
+  const dstAspect = dstW / dstH;
+  if (srcAspect > dstAspect) {
+    const sw = srcH * dstAspect;
+    return { canPanX: srcW - sw > 2, canPanY: false };
+  }
+
+  const sh = srcW / dstAspect;
+  return { canPanX: false, canPanY: srcH - sh > 2 };
+}
+
 export function computeCoverCrop(
   srcW: number,
   srcH: number,
   dstW: number,
   dstH: number,
+  panX = 0,
+  panY = 0,
 ): CropRect {
   if (
     !Number.isFinite(srcW) ||
@@ -183,9 +222,11 @@ export function computeCoverCrop(
 
   if (srcAspect > dstAspect) {
     const sw = srcH * dstAspect;
-    return { sx: (srcW - sw) / 2, sy: 0, sw, sh: srcH };
+    const maxOffset = (srcW - sw) / 2;
+    return { sx: maxOffset + clampPan(panX) * maxOffset, sy: 0, sw, sh: srcH };
   }
 
   const sh = srcW / dstAspect;
-  return { sx: 0, sy: (srcH - sh) / 2, sw: srcW, sh };
+  const maxOffset = (srcH - sh) / 2;
+  return { sx: 0, sy: maxOffset + clampPan(panY) * maxOffset, sw: srcW, sh };
 }

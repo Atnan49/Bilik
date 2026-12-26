@@ -1,19 +1,22 @@
 import { CameraController, CameraError } from './camera';
+import { CarouselGestureController } from './carousel-gestures';
 import {
   buildExportFilename,
   canUseWebShareFiles,
+  canvasToImageBlob,
   canvasToPngBlob,
   downloadBlob,
-  shareOrCopyPng,
+  shareOrCopyImage,
 } from './exporter';
 import { FILTERS } from './filters';
-import { getLayout, LAYOUTS } from './layouts';
+import { getCoverCropSlack, getLayout, LAYOUTS } from './layouts';
 import { decodeImageFile, disposePhotoSlot, disposePhotoSlots, validateImageFile } from './media';
 import {
   createDemoSampleStrip,
   renderBaseStripToCanvas,
   renderFilterThumbnail,
   renderScaledStripToCanvas,
+  renderSingleStripSlice,
   renderStripToCanvas,
 } from './renderer';
 import {
@@ -29,13 +32,11 @@ import {
   removeSticker,
   selectLayout,
   setSlotPhoto,
+  swapSlotPhotos,
+  updateSlotCrop,
   updateSticker,
 } from './state';
-import {
-  getEmojiStickersByCategory,
-  hitTestStickerInstance,
-  STICKER_CATEGORIES,
-} from './stickers';
+import { getEmojiStickersByCategory, STICKER_CATEGORIES } from './stickers';
 import { getAdjacentTemplateIds, getTemplate, TEMPLATES } from './templates';
 import type {
   AppState,
@@ -43,6 +44,7 @@ import type {
   CaptureMode,
   DecodedImage,
   EditorTab,
+  ExportFormat,
   FilterId,
   LayoutId,
   PhotoSlot,
@@ -50,6 +52,7 @@ import type {
   StickerCategoryId,
   TemplateId,
 } from './types';
+import { escapeHtml, type LandingViewState, renderLandingView } from './views/landing';
 
 export interface BilikAppDeps {
   readonly decodeFile?: (file: File) => Promise<DecodedImage>;
@@ -71,19 +74,14 @@ const DEMO_TEMPLATE_BY_LAYOUT: Record<LayoutId, TemplateId> = {
   'grid-2x3': 'coquette-lace',
 };
 
+const EDITOR_TAB_ORDER: readonly EditorTab[] = ['frame', 'crop', 'filter', 'sticker'];
+const MAX_DEMO_CACHE = 24;
+
 function formatDateStamp(now = new Date()): string {
   const dd = String(now.getDate()).padStart(2, '0');
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const yy = String(now.getFullYear()).slice(-2);
   return `${dd}.${mm}.${yy}`;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 function getTimerLabel(seconds: CameraTimerSeconds): string {
@@ -103,6 +101,8 @@ function makePhotoSlot(image: DecodedImage): PhotoSlot {
   return {
     id: `photo-${photoSeq}-${Date.now().toString(36)}`,
     image,
+    cropX: 0,
+    cropY: 0,
   };
 }
 
@@ -110,6 +110,7 @@ export class BilikApp {
   private readonly root: HTMLElement;
   private readonly camera: CameraController;
   private readonly decodeFile: (file: File) => Promise<DecodedImage>;
+  private readonly gestures = new CarouselGestureController();
 
   private state: AppState = createInitialState();
   private cameraUi: CameraUiState = { status: 'idle' };
@@ -120,52 +121,30 @@ export class BilikApp {
   private isSessionRunning = false;
   private sessionRunId = 0;
   private cameraReqId = 0;
+  private uploadSeq = 0;
   private activeCountdown: number | null = null;
   private freezePreviewUrl: string | null = null;
   private isCapturingSingle = false;
   private isExporting = false;
 
+  private swapSourceSlotIndex: number | null = null;
+  private selectedCropSlotIndex = 0;
+  private editorSwapSourceIndex: number | null = null;
+
   private rafRenderId: number | null = null;
-  private revealObserver: IntersectionObserver | null = null;
+  private pendingNeedsPeekRender = false;
+  private peekCacheKey = '';
   private landingCleanup: (() => void) | null = null;
-  private landingTemplateId: TemplateId = 'receipt-thermal';
-  private landingLayoutId: LayoutId = 'double-8';
+  private landingViewState: LandingViewState = {
+    templateId: 'receipt-thermal',
+    layoutId: 'double-8',
+    motionPaused: false,
+  };
   private stickerCategory: StickerCategoryId = 'populer';
   private demoCache = new Map<string, HTMLCanvasElement>();
   private filterThumbCache: { photoId: string; thumbs: Record<FilterId, string> } | null = null;
   private filteredSlotCache = new Map<string, HTMLCanvasElement>();
   private basePrintCache: { key: string; canvas: HTMLCanvasElement } | null = null;
-
-  private dragState: {
-    stickerId: string;
-    pointerId: number;
-    startItemNx: number;
-    startItemNy: number;
-    startPointerNx: number;
-    startPointerNy: number;
-  } | null = null;
-
-  private swipeState: {
-    pointerId: number;
-    startX: number;
-    startY: number;
-    startTime: number;
-    active: boolean;
-    dx: number;
-  } | null = null;
-
-  private touchSwipeState: {
-    touchId: number;
-    startX: number;
-    startY: number;
-    startTime: number;
-    active: boolean;
-    dx: number;
-  } | null = null;
-
-  private wheelResetTimer: number | null = null;
-  private suppressPeekClickUntil = 0;
-
   private singleSlotReplaceIndex: number | null = null;
 
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
@@ -182,6 +161,13 @@ export class BilikApp {
       if (document.visibilityState === 'hidden') {
         this.cancelRunningSession();
         this.stopCamera();
+      } else if (
+        document.visibilityState === 'visible' &&
+        this.state.step === 'capture' &&
+        this.state.captureMode === 'camera' &&
+        this.cameraUi.status === 'idle'
+      ) {
+        void this.startCameraForCurrentView();
       }
     };
     this.onPageHideBound = () => {
@@ -201,22 +187,12 @@ export class BilikApp {
     this.renderCurrentStep();
   }
 
-  private clearCarouselGestureState(): void {
-    this.dragState = null;
-    this.swipeState = null;
-    this.touchSwipeState = null;
-    this.suppressPeekClickUntil = 0;
-    if (this.wheelResetTimer !== null) {
-      window.clearTimeout(this.wheelResetTimer);
-      this.wheelResetTimer = null;
-    }
-  }
-
   destroy(): void {
+    this.uploadSeq += 1;
     this.cancelRunningSession();
     this.stopCamera();
-    this.disconnectRevealObserver();
-    this.clearCarouselGestureState();
+    this.cleanupLanding();
+    this.gestures.clear();
     if (this.rafRenderId !== null) {
       cancelAnimationFrame(this.rafRenderId);
       this.rafRenderId = null;
@@ -227,11 +203,22 @@ export class BilikApp {
     }
     disposePhotoSlots(this.state.slots);
     this.filteredSlotCache.clear();
+    this.demoCache.clear();
     window.removeEventListener('keydown', this.onKeyDownBound);
     document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
     window.removeEventListener('pagehide', this.onPageHideBound);
     document.body.classList.remove('theme-camera');
     this.root.innerHTML = '';
+  }
+
+  private evictFilteredCacheForSlot(slot: PhotoSlot | null | undefined): void {
+    if (!slot) return;
+    const prefix = `${slot.id}|`;
+    for (const key of Array.from(this.filteredSlotCache.keys())) {
+      if (key.startsWith(prefix)) {
+        this.filteredSlotCache.delete(key);
+      }
+    }
   }
 
   private setThemeMeta(isDark: boolean): void {
@@ -261,14 +248,37 @@ export class BilikApp {
     }, 3200);
   }
 
-  private getDemoCanvas(layoutId: LayoutId, templateId: TemplateId, scale: number): HTMLCanvasElement {
+  private getDemoCanvas(
+    layoutId: LayoutId,
+    templateId: TemplateId,
+    scale: number,
+  ): HTMLCanvasElement {
     const key = `${layoutId}:${templateId}:${scale}`;
     let cached = this.demoCache.get(key);
     if (!cached) {
+      if (this.demoCache.size >= MAX_DEMO_CACHE) {
+        const oldest = this.demoCache.keys().next().value;
+        if (oldest) this.demoCache.delete(oldest);
+      }
       cached = createDemoSampleStrip(layoutId, templateId, scale);
       this.demoCache.set(key, cached);
     }
     return cached;
+  }
+
+  private cloneDemoCanvas(
+    layoutId: LayoutId,
+    templateId: TemplateId,
+    scale: number,
+    className?: string,
+  ): HTMLCanvasElement {
+    const source = this.getDemoCanvas(layoutId, templateId, scale);
+    const clone = document.createElement('canvas');
+    clone.width = source.width;
+    clone.height = source.height;
+    clone.getContext('2d')?.drawImage(source, 0, 0);
+    if (className) clone.className = className;
+    return clone;
   }
 
   private goToStep(step: StepId, captureMode?: CaptureMode): void {
@@ -280,10 +290,21 @@ export class BilikApp {
     if (this.state.step === 'capture' && step !== 'capture') {
       this.cancelRunningSession();
       this.stopCamera();
+      this.swapSourceSlotIndex = null;
     }
 
     if (this.state.step === 'editor' && step !== 'editor') {
-      this.clearCarouselGestureState();
+      this.gestures.clear();
+      this.editorSwapSourceIndex = null;
+      this.peekCacheKey = '';
+    }
+
+    if (step === 'editor') {
+      this.selectedCropSlotIndex = Math.min(
+        this.selectedCropSlotIndex,
+        Math.max(0, this.state.slots.length - 1),
+      );
+      this.peekCacheKey = '';
     }
 
     this.uploadFeedback = null;
@@ -307,6 +328,7 @@ export class BilikApp {
   private setCaptureMode(mode: CaptureMode): void {
     if (this.state.captureMode === mode) return;
     this.cancelRunningSession();
+    this.swapSourceSlotIndex = null;
     if (mode === 'upload') {
       this.stopCamera();
     }
@@ -325,10 +347,12 @@ export class BilikApp {
     const attrs = [
       'data-layout-id',
       'data-select-slot',
+      'data-crop-slot',
       'data-template-id',
       'data-filter-id',
       'data-add-emoji',
       'data-sticker-cat',
+      'data-export-format',
       'data-action',
       'data-editor-tab',
       'data-slot-op',
@@ -353,22 +377,32 @@ export class BilikApp {
   private handleSelectLayout(layoutId: LayoutId): void {
     if (this.state.layoutId === layoutId) return;
     const focusSel = this.captureFocusSelector();
+    this.uploadSeq += 1;
     const { state: next, removedSlots } = selectLayout(this.state, layoutId);
+    for (const removed of removedSlots) {
+      this.evictFilteredCacheForSlot(removed);
+    }
     disposePhotoSlots(removedSlots);
     this.basePrintCache = null;
+    this.peekCacheKey = '';
     this.state = next;
     this.renderCurrentStep();
     this.restoreFocusSelector(focusSel);
   }
 
   private handleResetSession(): void {
+    this.uploadSeq += 1;
     this.cancelRunningSession();
     this.stopCamera();
+    this.swapSourceSlotIndex = null;
+    this.editorSwapSourceIndex = null;
+    this.selectedCropSlotIndex = 0;
     const { state: cleared, removedSlots } = clearAllSlots(this.state);
     disposePhotoSlots(removedSlots);
     this.filterThumbCache = null;
     this.filteredSlotCache.clear();
     this.basePrintCache = null;
+    this.peekCacheKey = '';
     this.uploadFeedback = null;
     this.state = {
       ...clearStickers(cleared),
@@ -379,11 +413,7 @@ export class BilikApp {
     this.showToast('Sesi baru dimulai. Semua foto sebelumnya sudah dihapus.');
   }
 
-  private disconnectRevealObserver(): void {
-    if (this.revealObserver) {
-      this.revealObserver.disconnect();
-      this.revealObserver = null;
-    }
+  private cleanupLanding(): void {
     if (this.landingCleanup) {
       this.landingCleanup();
       this.landingCleanup = null;
@@ -391,12 +421,23 @@ export class BilikApp {
   }
 
   private renderCurrentStep(): void {
-    this.disconnectRevealObserver();
+    this.cleanupLanding();
     const isCamera = this.state.step === 'capture';
     this.setThemeMeta(isCamera);
 
     if (this.state.step === 'landing') {
-      this.renderLanding();
+      this.landingCleanup = renderLandingView({
+        root: this.root,
+        viewState: this.landingViewState,
+        renderToastHtml: () => this.renderToastHtml(),
+        cloneDemoCanvas: (layoutId, templateId, scale, className) =>
+          this.cloneDemoCanvas(layoutId, templateId, scale, className),
+        clearDemoCache: () => this.demoCache.clear(),
+        isLandingActive: () => this.state.step === 'landing',
+        goToStep: (step, mode) => this.goToStep(step, mode),
+        openStudioWithPreset: (layoutId, templateId) =>
+          this.openStudioWithPreset(layoutId, templateId),
+      });
     } else if (this.state.step === 'layout') {
       this.renderStep1();
     } else if (this.state.step === 'capture') {
@@ -404,6 +445,22 @@ export class BilikApp {
     } else {
       this.renderStep3();
     }
+  }
+
+  private openStudioWithPreset(layoutId: LayoutId, templateId: TemplateId): void {
+    this.uploadSeq += 1;
+    const { state: nextLayout, removedSlots } = selectLayout(this.state, layoutId);
+    for (const removed of removedSlots) {
+      this.evictFilteredCacheForSlot(removed);
+    }
+    disposePhotoSlots(removedSlots);
+    this.state = {
+      ...nextLayout,
+      templateId,
+    };
+    this.basePrintCache = null;
+    this.peekCacheKey = '';
+    this.goToStep('layout');
   }
 
   private renderStepperHtml(): string {
@@ -429,428 +486,12 @@ export class BilikApp {
     }>${escapeHtml(this.toastText)}</div>`;
   }
 
-  // ==================== LANDING PAGE (EDITORIAL ATELIER) ====================
-
-  private cloneDemoCanvas(
-    layoutId: LayoutId,
-    templateId: TemplateId,
-    scale: number,
-    className?: string,
-  ): HTMLCanvasElement {
-    const source = this.getDemoCanvas(layoutId, templateId, scale);
-    const clone = document.createElement('canvas');
-    clone.width = source.width;
-    clone.height = source.height;
-    clone.getContext('2d')?.drawImage(source, 0, 0);
-    if (className) clone.className = className;
-    return clone;
-  }
-
-  private openStudioWithPreset(layoutId: LayoutId, templateId: TemplateId): void {
-    const { state: nextLayout, removedSlots } = selectLayout(this.state, layoutId);
-    disposePhotoSlots(removedSlots);
-    this.state = {
-      ...nextLayout,
-      templateId,
-    };
-    this.basePrintCache = null;
-    this.goToStep('layout');
-  }
-
-  private updateLandingTemplatePreview(): void {
-    const tpl = getTemplate(this.landingTemplateId);
-    const layout = getLayout(this.landingLayoutId);
-    const tplIndex = TEMPLATES.findIndex((t) => t.id === tpl.id) + 1;
-
-    const stage = this.root.querySelector<HTMLElement>('[data-landing-preview-stage]');
-    if (stage) {
-      stage.innerHTML = '';
-      const canvas = this.cloneDemoCanvas(
-        this.landingLayoutId,
-        this.landingTemplateId,
-        0.34,
-        'atelier-showcase-canvas',
-      );
-      stage.appendChild(canvas);
-    }
-
-    const codeEl = this.root.querySelector<HTMLElement>('[data-landing-tpl-code]');
-    if (codeEl) {
-      codeEl.textContent = `NO. ${String(tplIndex).padStart(2, '0')} / ${tpl.name.toUpperCase()} / ${layout.canvasWidth} x ${layout.canvasHeight} PX`;
-    }
-    const nameEl = this.root.querySelector<HTMLElement>('[data-landing-tpl-name]');
-    if (nameEl) nameEl.textContent = tpl.name;
-    const subEl = this.root.querySelector<HTMLElement>('[data-landing-tpl-sub]');
-    if (subEl) subEl.textContent = `${tpl.subtitle} / ${layout.shortLabel}`;
-
-    this.root.querySelectorAll<HTMLButtonElement>('[data-landing-template]').forEach((btn) => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.landingTemplate === this.landingTemplateId));
-    });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-landing-layout]').forEach((btn) => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.landingLayout === this.landingLayoutId));
-    });
-  }
-
-  private setupLandingRevealMotion(): void {
-    const targets = Array.from(this.root.querySelectorAll<HTMLElement>('[data-reveal]'));
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
-      targets.forEach((el) => el.classList.add('is-visible'));
-      return;
-    }
-
-    this.revealObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            this.revealObserver?.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -28px 0px' },
-    );
-
-    targets.forEach((el) => this.revealObserver?.observe(el));
-
-    // Gentle scroll-linked vertical float on the panoramic darkroom vitrine (desktop only).
-    const spreadStage = this.root.querySelector<HTMLElement>('[data-landing-spread]');
-    const finePointer =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(pointer: fine)').matches;
-
-    if (spreadStage && finePointer) {
-      let scrollRaf: number | null = null;
-      const onScroll = () => {
-        if (scrollRaf !== null) return;
-        scrollRaf = requestAnimationFrame(() => {
-          scrollRaf = null;
-          const rect = spreadStage.getBoundingClientRect();
-          const vh = window.innerHeight || 900;
-          const progress = Math.max(-1, Math.min(1, (rect.top + rect.height * 0.5 - vh * 0.5) / vh));
-          spreadStage.style.setProperty('--spread-drift', `${(progress * -18).toFixed(2)}px`);
-        });
-      };
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
-      this.landingCleanup = () => {
-        window.removeEventListener('scroll', onScroll);
-        if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
-      };
-    }
-  }
-
-  private renderLanding(): void {
-    const activeTpl = getTemplate(this.landingTemplateId);
-    const activeLayout = getLayout(this.landingLayoutId);
-
-    const spreadPresets: ReadonlyArray<{
-      readonly layoutId: LayoutId;
-      readonly templateId: TemplateId;
-      readonly slotClass: string;
-      readonly label: string;
-      readonly tag: string;
-    }> = [
-      {
-        layoutId: 'single-4',
-        templateId: 'film-35mm',
-        slotClass: 'vitrine-print--far-left',
-        label: 'Film 35mm',
-        tag: 'Single 4-Cut',
-      },
-      {
-        layoutId: 'double-4-twin',
-        templateId: 'receipt-thermal',
-        slotClass: 'vitrine-print--mid-left',
-        label: 'Struk Kasir',
-        tag: '4 Kembar',
-      },
-      {
-        layoutId: 'double-8',
-        templateId: 'y2k-aura',
-        slotClass: 'vitrine-print--center',
-        label: 'Aura Y2K Holo',
-        tag: 'Double 4R',
-      },
-      {
-        layoutId: 'grid-2x2',
-        templateId: 'coquette-lace',
-        slotClass: 'vitrine-print--mid-right',
-        label: 'Pita Coquette',
-        tag: 'Grid 2x2',
-      },
-      {
-        layoutId: 'single-3',
-        templateId: 'retro-os',
-        slotClass: 'vitrine-print--far-right',
-        label: 'OS Retro 98',
-        tag: 'Single 3-Cut',
-      },
-    ];
-
-    const atelierLayouts: ReadonlyArray<{ readonly id: LayoutId; readonly label: string }> = [
-      { id: 'double-8', label: 'Double 4R' },
-      { id: 'single-4', label: 'Single 4-Cut' },
-      { id: 'grid-2x2', label: 'Kartu 2x2' },
-    ];
-
-    this.root.innerHTML = `
-      <div class="bilik-shell bilik-shell--editorial bilik-view-enter">
-        <div class="editorial-frame">
-          <header class="editorial-header">
-            <div class="editorial-brand-group">
-              <span class="brand-wordmark editorial-wordmark">Bilik</span>
-              <span class="editorial-edition">4R / 300 DPI</span>
-            </div>
-
-            <nav class="editorial-nav" aria-label="Navigasi beranda">
-              <a class="editorial-nav-link" href="#koleksi">Koleksi</a>
-              <a class="editorial-nav-link" href="#atelier">Bingkai</a>
-            </nav>
-
-            <div class="editorial-header-right">
-              <button type="button" class="editorial-enter-btn" data-action="start-studio">
-                <span class="editorial-shutter-dot" aria-hidden="true"></span>
-                Masuk Bilik
-              </button>
-            </div>
-          </header>
-
-          <main class="editorial-main">
-            <section class="kinetic-hero" data-landing-hero aria-label="Bilik, Photobooth 4R di Browser">
-              <span class="crop-mark crop-mark--tl" aria-hidden="true"></span>
-              <span class="crop-mark crop-mark--tr" aria-hidden="true"></span>
-              <span class="crop-mark crop-mark--bl" aria-hidden="true"></span>
-              <span class="crop-mark crop-mark--br" aria-hidden="true"></span>
-
-              <div class="kinetic-stage" data-kinetic-bilik>
-                <span class="kinetic-echo kinetic-echo--a" aria-hidden="true">Bilik</span>
-                <span class="kinetic-echo kinetic-echo--b" aria-hidden="true">Bilik</span>
-                <h1 class="kinetic-wordmark" aria-label="Bilik, Photobooth 4R di Browser">Bilik</h1>
-                <span class="kinetic-shutter-rule" aria-hidden="true"></span>
-              </div>
-
-              <div class="kinetic-actions landing-fade-up" style="--delay: 180ms;">
-                <button type="button" class="btn btn-editorial-dark btn-lg" data-action="start-studio">
-                  <span class="editorial-shutter-dot" aria-hidden="true"></span>
-                  Mulai Foto
-                </button>
-                <button type="button" class="btn btn-editorial-outline btn-lg" data-action="start-upload">
-                  Unggah
-                </button>
-              </div>
-
-              <a class="kinetic-scroll-cue" href="#koleksi" aria-label="Lihat koleksi bingkai Bilik">
-                <span>Koleksi</span>
-                <span class="kinetic-scroll-arrow" aria-hidden="true">&#8595;</span>
-              </a>
-            </section>
-
-            <section id="koleksi" class="editorial-vitrine reveal-item" data-reveal data-landing-spread aria-label="Koleksi cetak Bilik">
-              <div class="vitrine-meta-bar" aria-hidden="true">
-                <span>ARCHIVE 01 / 05</span>
-                <span>10 x 15 CM / 300 DPI</span>
-              </div>
-
-              <div class="vitrine-spread">
-                ${spreadPresets
-                  .map(
-                    (preset, idx) => `
-                      <button
-                        type="button"
-                        class="vitrine-print ${preset.slotClass}"
-                        data-landing-spread-item="${preset.templateId}"
-                        data-spread-layout="${preset.layoutId}"
-                        style="--spread-delay: ${90 + idx * 55}ms;"
-                        aria-label="Coba bingkai ${escapeHtml(preset.label)} (${escapeHtml(preset.tag)})"
-                      >
-                        <span class="vitrine-canvas-host" data-spread-host="${idx}" aria-hidden="true"></span>
-                        <span class="vitrine-print-caption">
-                          <strong>${escapeHtml(preset.label)}</strong>
-                          <span>${escapeHtml(preset.tag)}</span>
-                        </span>
-                      </button>
-                    `,
-                  )
-                  .join('')}
-              </div>
-            </section>
-
-            <section id="atelier" class="editorial-atelier" aria-labelledby="heading-atelier">
-              <div class="atelier-head reveal-item" data-reveal>
-                <h2 id="heading-atelier" class="editorial-h2">
-                  Bingkai <em>&amp;</em> Format.
-                </h2>
-
-                <div class="atelier-layout-switch" role="group" aria-label="Pilih format pratinjau bingkai">
-                  ${atelierLayouts
-                    .map(
-                      (item) => `
-                        <button
-                          type="button"
-                          class="atelier-layout-btn"
-                          data-landing-layout="${item.id}"
-                          aria-pressed="${item.id === this.landingLayoutId}"
-                        >${escapeHtml(item.label)}</button>
-                      `,
-                    )
-                    .join('')}
-                </div>
-              </div>
-
-              <div class="atelier-grid reveal-item" data-reveal>
-                <div class="atelier-pedestal">
-                  <span class="atelier-code" data-landing-tpl-code>
-                    NO. 01 / ${escapeHtml(activeTpl.name.toUpperCase())} / ${activeLayout.canvasWidth} x ${activeLayout.canvasHeight} PX
-                  </span>
-                  <div class="atelier-stage" data-landing-preview-stage aria-hidden="true"></div>
-                  <div class="atelier-pedestal-footer">
-                    <div>
-                      <p class="atelier-tpl-name" data-landing-tpl-name>${escapeHtml(activeTpl.name)}</p>
-                      <p class="atelier-tpl-sub" data-landing-tpl-sub>${escapeHtml(activeTpl.subtitle)} / ${escapeHtml(activeLayout.shortLabel)}</p>
-                    </div>
-                    <button type="button" class="btn btn-primary" data-action="use-landing-template">
-                      Pakai Bingkai Ini
-                    </button>
-                  </div>
-                </div>
-
-                <div class="atelier-ledger" role="group" aria-label="Daftar enam belas bingkai Bilik">
-                  ${TEMPLATES.map(
-                    (tpl, i) => `
-                      <button
-                        type="button"
-                        class="atelier-row"
-                        data-landing-template="${tpl.id}"
-                        aria-pressed="${tpl.id === this.landingTemplateId}"
-                      >
-                        <span class="atelier-row-num">${String(i + 1).padStart(2, '0')}</span>
-                        <span
-                          class="atelier-swatch"
-                          style="--sw-a: ${tpl.swatchPrimary}; --sw-b: ${tpl.swatchSecondary};"
-                          aria-hidden="true"
-                        ></span>
-                        <span class="atelier-row-text">
-                          <span class="atelier-row-name">${escapeHtml(tpl.name)}</span>
-                          <span class="atelier-row-sub">${escapeHtml(tpl.subtitle)}</span>
-                        </span>
-                        <span class="atelier-row-arrow" aria-hidden="true">&#8599;</span>
-                      </button>
-                    `,
-                  ).join('')}
-                </div>
-              </div>
-            </section>
-          </main>
-
-          <footer class="landing-footer">
-            <div class="landing-footer-left">
-              <span class="brand-wordmark landing-footer-brand">Bilik</span>
-              <span class="landing-footer-meta">bilik.atnan.my.id</span>
-            </div>
-            <div class="landing-footer-right">
-              <a
-                class="landing-footer-link"
-                href="https://github.com/Atnan49/Bilik"
-                target="_blank"
-                rel="noopener noreferrer"
-              >GitHub</a>
-              <span class="landing-footer-meta">MIT</span>
-            </div>
-          </footer>
-        </div>
-        ${this.renderToastHtml()}
-      </div>
-    `;
-
-    // Mount all 5 real procedural Canvas 2D prints inside the panoramic darkroom vitrine.
-    spreadPresets.forEach((preset, idx) => {
-      const host = this.root.querySelector<HTMLElement>(`[data-spread-host="${idx}"]`);
-      if (!host) return;
-      host.appendChild(
-        this.cloneDemoCanvas(preset.layoutId, preset.templateId, 0.22, 'vitrine-canvas'),
-      );
-    });
-
-    this.updateLandingTemplatePreview();
-    this.setupLandingRevealMotion();
-
-    this.root
-      .querySelectorAll<HTMLButtonElement>('[data-action="start-studio"]')
-      .forEach((btn) => btn.addEventListener('click', () => this.goToStep('layout')));
-
-    this.root
-      .querySelectorAll<HTMLButtonElement>('[data-action="start-upload"]')
-      .forEach((btn) => btn.addEventListener('click', () => this.goToStep('capture', 'upload')));
-
-    this.root
-      .querySelectorAll<HTMLButtonElement>('[data-landing-spread-item]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const tplId = btn.dataset.landingSpreadItem as TemplateId | undefined;
-          const layId = btn.dataset.spreadLayout as LayoutId | undefined;
-          if (tplId && layId) {
-            this.openStudioWithPreset(layId, tplId);
-          }
-        });
-      });
-
-    this.root
-      .querySelectorAll<HTMLButtonElement>('[data-landing-template]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.landingTemplate as TemplateId | undefined;
-          if (!id || id === this.landingTemplateId) return;
-          this.landingTemplateId = id;
-          this.updateLandingTemplatePreview();
-        });
-      });
-
-    this.root
-      .querySelectorAll<HTMLButtonElement>('[data-landing-layout]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.landingLayout as LayoutId | undefined;
-          if (!id || id === this.landingLayoutId) return;
-          this.landingLayoutId = id;
-          this.updateLandingTemplatePreview();
-        });
-      });
-
-    this.root
-      .querySelector<HTMLButtonElement>('[data-action="use-landing-template"]')
-      ?.addEventListener('click', () => {
-        this.openStudioWithPreset(this.landingLayoutId, this.landingTemplateId);
-      });
-
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (this.state.step === 'landing') {
-          this.demoCache.clear();
-          spreadPresets.forEach((preset, idx) => {
-            const host = this.root.querySelector<HTMLElement>(`[data-spread-host="${idx}"]`);
-            if (!host) return;
-            host.innerHTML = '';
-            host.appendChild(
-              this.cloneDemoCanvas(preset.layoutId, preset.templateId, 0.22, 'vitrine-canvas'),
-            );
-          });
-          this.updateLandingTemplatePreview();
-        }
-      });
-    }
-  }
-
   // ==================== STEP 1: PILIH LAYOUT ====================
 
   private renderStep1(): void {
     const selected = getLayout(this.state.layoutId);
     const filledCount = this.state.slots.filter((s) => s !== null).length;
+    const readyForEditor = isReadyForEditor(this.state);
 
     const cardsHtml = LAYOUTS.map((layout, idx) => {
       const isSelected = layout.id === this.state.layoutId;
@@ -934,6 +575,11 @@ export class BilikApp {
                   <p class="layout-action-sub">Kamera langsung dan unggah galeri tersedia di langkah berikutnya.</p>
                 </div>
                 <div class="layout-action-btns">
+                  ${
+                    readyForEditor
+                      ? '<button type="button" class="btn btn-secondary" data-action="jump-editor">Ke Bingkai</button>'
+                      : ''
+                  }
                   <button type="button" class="btn btn-secondary" data-action="open-upload">Unggah Saja</button>
                   <button type="button" class="btn btn-primary" data-action="open-camera">
                     Buka Kamera (${selected.slotCount} Foto)
@@ -948,49 +594,44 @@ export class BilikApp {
           <button type="button" class="btn btn-primary" data-action="open-camera-mobile">
             Buka Kamera (${selected.slotCount} Foto)
           </button>
-          <button type="button" class="mobile-dock-secondary" data-action="open-upload-mobile">
-            Atau unggah foto dari galeri
-          </button>
+          <div class="mobile-dock-links">
+            <button type="button" class="mobile-dock-secondary" data-action="open-upload-mobile">
+              Atau unggah foto dari galeri
+            </button>
+            ${
+              readyForEditor
+                ? '<button type="button" class="mobile-dock-secondary mobile-dock-secondary--accent" data-action="jump-editor-mobile">Lanjut ke Bingkai &amp; Unduh</button>'
+                : ''
+            }
+          </div>
         </div>
         ${this.renderToastHtml()}
       </div>
     `;
 
-    // Mount crisp procedural demo strips (zero private user photos in repo).
     const heroFan = this.root.querySelector<HTMLElement>('[data-hero-fan]');
     if (heroFan) {
-      const backDemo = this.getDemoCanvas('single-4', 'film-35mm', 0.24).cloneNode(
-        true,
-      ) as HTMLCanvasElement;
-      const bctx = backDemo.getContext('2d');
-      bctx?.drawImage(this.getDemoCanvas('single-4', 'film-35mm', 0.24), 0, 0);
-      backDemo.className = 'hero-demo-strip hero-demo-strip--back';
-
-      const frontDemo = this.getDemoCanvas(
+      const backDemo = this.cloneDemoCanvas(
+        'single-4',
+        'film-35mm',
+        0.24,
+        'hero-demo-strip hero-demo-strip--back',
+      );
+      const frontDemo = this.cloneDemoCanvas(
         selected.id,
         DEMO_TEMPLATE_BY_LAYOUT[selected.id],
         0.24,
-      ).cloneNode(true) as HTMLCanvasElement;
-      const fctx = frontDemo.getContext('2d');
-      fctx?.drawImage(
-        this.getDemoCanvas(selected.id, DEMO_TEMPLATE_BY_LAYOUT[selected.id], 0.24),
-        0,
-        0,
+        'hero-demo-strip hero-demo-strip--front',
       );
-      frontDemo.className = 'hero-demo-strip hero-demo-strip--front';
-
       heroFan.append(backDemo, frontDemo);
     }
 
     for (const layout of LAYOUTS) {
       const holder = this.root.querySelector<HTMLElement>(`[data-demo-slot="${layout.id}"]`);
       if (!holder) continue;
-      const source = this.getDemoCanvas(layout.id, DEMO_TEMPLATE_BY_LAYOUT[layout.id], 0.16);
-      const clone = document.createElement('canvas');
-      clone.width = source.width;
-      clone.height = source.height;
-      clone.getContext('2d')?.drawImage(source, 0, 0);
-      holder.appendChild(clone);
+      holder.appendChild(
+        this.cloneDemoCanvas(layout.id, DEMO_TEMPLATE_BY_LAYOUT[layout.id], 0.16),
+      );
     }
 
     this.bindSharedNav();
@@ -1013,6 +654,12 @@ export class BilikApp {
         '[data-action="open-upload"], [data-action="open-upload-mobile"]',
       )
       .forEach((btn) => btn.addEventListener('click', () => this.goToStep('capture', 'upload')));
+
+    this.root
+      .querySelectorAll<HTMLButtonElement>(
+        '[data-action="jump-editor"], [data-action="jump-editor-mobile"]',
+      )
+      .forEach((btn) => btn.addEventListener('click', () => this.goToStep('editor')));
   }
 
   // ==================== STEP 2: BILIK KAMERA & UNGGAH ====================
@@ -1153,7 +800,7 @@ export class BilikApp {
                 <h2 class="tray-title">${escapeHtml(layout.shortLabel)}</h2>
                 <span class="tray-count-pill" data-tray-count></span>
               </div>
-              <p class="tray-hint">Ketuk slot untuk memilih, mengulang, atau mengganti foto.</p>
+              <p class="tray-hint" data-tray-hint>Ketuk slot untuk memilih, mengulang, menukar, atau mengganti foto.</p>
 
               <div class="slot-grid" data-slot-grid></div>
               <div class="slot-action-panel" data-slot-actions hidden></div>
@@ -1227,7 +874,6 @@ export class BilikApp {
       ?.addEventListener('click', () => {
         this.cancelRunningSession();
         const nextFacing = this.state.facingMode === 'user' ? 'environment' : 'user';
-        // Rear cameras disable mirror automatically so text/signs stay readable; user can override.
         this.state = {
           ...this.state,
           facingMode: nextFacing,
@@ -1309,10 +955,15 @@ export class BilikApp {
     this.root
       .querySelector<HTMLButtonElement>('[data-action="clear-all-slots"]')
       ?.addEventListener('click', () => {
+        this.uploadSeq += 1;
         this.cancelRunningSession();
+        this.swapSourceSlotIndex = null;
         const { state: cleared, removedSlots } = clearAllSlots(this.state);
         disposePhotoSlots(removedSlots);
         this.filterThumbCache = null;
+        this.filteredSlotCache.clear();
+        this.basePrintCache = null;
+        this.peekCacheKey = '';
         this.uploadFeedback = null;
         this.state = cleared;
         this.renderSlotTray();
@@ -1381,6 +1032,7 @@ export class BilikApp {
     const videoEl = this.root.querySelector<HTMLVideoElement>('[data-camera-video]');
     this.camera.stop(videoEl);
     this.cameraUi = { status: 'idle' };
+    this.syncCameraUi();
   }
 
   private syncCameraUi(): void {
@@ -1498,15 +1150,30 @@ export class BilikApp {
       countEl.textContent = `${filledCount} / ${layout.slotCount}`;
     }
 
+    const hintEl = this.root.querySelector<HTMLElement>('[data-tray-hint]');
+    if (hintEl) {
+      if (this.swapSourceSlotIndex !== null) {
+        hintEl.textContent = `Pilih slot tujuan untuk ditukar dengan Slot ${
+          this.swapSourceSlotIndex + 1
+        } (Esc untuk batal).`;
+        hintEl.classList.add('tray-hint--swap');
+      } else {
+        hintEl.textContent = 'Ketuk slot untuk memilih, mengulang, menukar, atau mengganti foto.';
+        hintEl.classList.remove('tray-hint--swap');
+      }
+    }
+
     const grid = this.root.querySelector<HTMLElement>('[data-slot-grid]');
     if (grid) {
       grid.innerHTML = this.state.slots
         .map((slot, idx) => {
           const isActive = idx === this.state.activeSlotIndex;
+          const isSwapSource = idx === this.swapSourceSlotIndex;
           const cls = [
             'slot-tile',
             slot ? 'slot-tile--filled' : '',
             isActive ? 'slot-tile--active' : '',
+            isSwapSource ? 'slot-tile--swap-source' : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -1516,11 +1183,13 @@ export class BilikApp {
                 type="button"
                 class="${cls}"
                 data-select-slot="${idx}"
-                aria-label="Slot ${idx + 1} terisi${isActive ? ', sedang dipilih' : ''}"
+                aria-label="Slot ${idx + 1} terisi${
+                  isSwapSource ? ', sedang dipilih untuk ditukar' : isActive ? ', sedang dipilih' : ''
+                }"
               >
                 <img class="slot-tile-img" src="${escapeHtml(slot.image.previewUrl)}" alt="Foto slot ${idx + 1}" />
                 <span class="slot-badge ${isActive ? 'slot-badge--active' : ''}">${idx + 1}</span>
-                <span class="slot-retake-tag">Ulangi</span>
+                <span class="slot-retake-tag">${isSwapSource ? 'Tukar' : 'Terisi'}</span>
               </button>
             `;
           }
@@ -1545,11 +1214,25 @@ export class BilikApp {
       grid.querySelectorAll<HTMLButtonElement>('[data-select-slot]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.dataset.selectSlot);
-          if (!Number.isNaN(idx)) {
-            this.state = { ...this.state, activeSlotIndex: idx };
+          if (Number.isNaN(idx)) return;
+
+          if (this.swapSourceSlotIndex !== null) {
+            const sourceIdx = this.swapSourceSlotIndex;
+            this.swapSourceSlotIndex = null;
+            if (sourceIdx !== idx) {
+              this.state = swapSlotPhotos(this.state, sourceIdx, idx);
+              this.basePrintCache = null;
+              this.peekCacheKey = '';
+              this.showToast(`Slot ${sourceIdx + 1} dan Slot ${idx + 1} ditukar.`);
+            }
             this.renderSlotTray();
             this.syncCameraUi();
+            return;
           }
+
+          this.state = { ...this.state, activeSlotIndex: idx };
+          this.renderSlotTray();
+          this.syncCameraUi();
         });
       });
     }
@@ -1558,37 +1241,66 @@ export class BilikApp {
     const activeSlot = this.state.slots[this.state.activeSlotIndex] ?? null;
     if (actionPanel) {
       if (activeSlot) {
+        const isSwapping = this.swapSourceSlotIndex === this.state.activeSlotIndex;
         actionPanel.hidden = false;
         actionPanel.innerHTML = `
           <span class="slot-action-label">Slot ${this.state.activeSlotIndex + 1}</span>
           <div class="slot-action-btns">
             <button type="button" class="slot-mini-btn" data-slot-op="retake">Ulangi</button>
             <button type="button" class="slot-mini-btn" data-slot-op="replace">Ganti</button>
+            <button type="button" class="slot-mini-btn ${
+              isSwapping ? 'slot-mini-btn--active' : ''
+            }" data-slot-op="swap" aria-pressed="${isSwapping}">${
+              isSwapping ? 'Batal Tukar' : 'Tukar'
+            }</button>
             <button type="button" class="slot-mini-btn slot-mini-btn--danger" data-slot-op="delete">Hapus</button>
           </div>
         `;
         actionPanel
           .querySelector<HTMLButtonElement>('[data-slot-op="retake"]')
           ?.addEventListener('click', () => {
+            this.swapSourceSlotIndex = null;
             if (this.state.captureMode !== 'camera') {
               this.setCaptureMode('camera');
+              this.showToast(
+                `Slot ${this.state.activeSlotIndex + 1} dipilih. Tekan Ulangi atau Jepret 1 Slot saat kamera siap.`,
+              );
+              return;
             }
-            this.showToast(`Slot ${this.state.activeSlotIndex + 1} siap difoto ulang.`);
+            if (this.cameraUi.status === 'ready') {
+              void this.captureSingleSlot(true);
+            } else {
+              this.showToast('Kamera belum siap. Aktifkan kamera atau tekan Ganti.');
+            }
           });
         actionPanel
           .querySelector<HTMLButtonElement>('[data-slot-op="replace"]')
           ?.addEventListener('click', () => {
+            this.swapSourceSlotIndex = null;
             this.singleSlotReplaceIndex = this.state.activeSlotIndex;
             this.root.querySelector<HTMLInputElement>('[data-single-file-input]')?.click();
           });
         actionPanel
+          .querySelector<HTMLButtonElement>('[data-slot-op="swap"]')
+          ?.addEventListener('click', () => {
+            this.swapSourceSlotIndex =
+              this.swapSourceSlotIndex === this.state.activeSlotIndex
+                ? null
+                : this.state.activeSlotIndex;
+            this.renderSlotTray();
+          });
+        actionPanel
           .querySelector<HTMLButtonElement>('[data-slot-op="delete"]')
           ?.addEventListener('click', () => {
+            this.swapSourceSlotIndex = null;
             const { state: next, removed } = clearSlotPhoto(
               this.state,
               this.state.activeSlotIndex,
             );
+            this.evictFilteredCacheForSlot(removed);
             disposePhotoSlot(removed);
+            this.basePrintCache = null;
+            this.peekCacheKey = '';
             this.state = next;
             this.renderSlotTray();
             this.syncCameraUi();
@@ -1681,8 +1393,10 @@ export class BilikApp {
       const photo = makePhotoSlot(decoded);
       const targetIndex = this.state.activeSlotIndex;
       const { state: next, replaced } = setSlotPhoto(this.state, targetIndex, photo);
+      this.evictFilteredCacheForSlot(replaced);
       disposePhotoSlot(replaced);
       this.basePrintCache = null;
+      this.peekCacheKey = '';
       this.state = next;
       this.freezePreviewUrl = photo.image.previewUrl;
       this.renderSlotTray();
@@ -1706,7 +1420,9 @@ export class BilikApp {
     this.syncCameraUi();
 
     try {
-      const delaySec = immediateWhenZero ? this.state.timerSeconds : Math.max(1, this.state.timerSeconds);
+      const delaySec = immediateWhenZero
+        ? this.state.timerSeconds
+        : Math.max(1, this.state.timerSeconds);
       for (let sec = delaySec; sec >= 1; sec -= 1) {
         this.activeCountdown = sec;
         this.syncCameraUi();
@@ -1736,7 +1452,6 @@ export class BilikApp {
 
     const firstEmpty = findNextEmptySlot(this.state.slots, this.state.activeSlotIndex);
     if (firstEmpty === -1) {
-      // All slots are filled; retake currently highlighted slot once.
       await this.captureSingleSlot(false);
       return;
     }
@@ -1758,7 +1473,6 @@ export class BilikApp {
 
         const stepDelayMs = getAutoSessionStepDelayMs(this.state.timerSeconds);
         if (this.state.timerSeconds === 0) {
-          // Enforce 1500ms pose beat on Langsung so auto-session never burst-fires 8 frames in <1s.
           this.activeCountdown = 1;
           this.syncCameraUi();
           const ok = await this.waitInterruptible(stepDelayMs, runId);
@@ -1797,12 +1511,14 @@ export class BilikApp {
   }
 
   async handleUploadFiles(files: readonly File[]): Promise<void> {
+    const seq = this.uploadSeq;
     let filled = 0;
     let skippedOverflow = 0;
     let rejectedCount = 0;
     let firstError = '';
 
     for (const file of files) {
+      if (seq !== this.uploadSeq) return;
       const targetSlot = findNextEmptySlot(this.state.slots, this.state.activeSlotIndex);
       if (targetSlot === -1) {
         skippedOverflow += 1;
@@ -1818,12 +1534,20 @@ export class BilikApp {
 
       try {
         const decoded = await this.decodeFile(file);
+        if (seq !== this.uploadSeq) {
+          decoded.close();
+          return;
+        }
         const photo = makePhotoSlot(decoded);
         const { state: next, replaced } = setSlotPhoto(this.state, targetSlot, photo);
+        this.evictFilteredCacheForSlot(replaced);
         disposePhotoSlot(replaced);
+        this.basePrintCache = null;
+        this.peekCacheKey = '';
         this.state = next;
         filled += 1;
       } catch (err) {
+        if (seq !== this.uploadSeq) return;
         rejectedCount += 1;
         if (!firstError) {
           firstError = `${file.name}: ${
@@ -1833,9 +1557,12 @@ export class BilikApp {
       }
     }
 
+    if (seq !== this.uploadSeq) return;
+
     const parts: string[] = [];
     if (filled > 0) parts.push(`${filled} foto berhasil ditambahkan.`);
-    if (skippedOverflow > 0) parts.push(`${skippedOverflow} foto berlebih dilewati karena semua slot penuh.`);
+    if (skippedOverflow > 0)
+      parts.push(`${skippedOverflow} foto berlebih dilewati karena semua slot penuh.`);
     if (rejectedCount > 0) parts.push(`${rejectedCount} file ditolak (${firstError}).`);
 
     if (parts.length > 0) {
@@ -1850,6 +1577,7 @@ export class BilikApp {
   }
 
   private async handleReplaceSingleSlot(slotIndex: number, file: File): Promise<void> {
+    const seq = this.uploadSeq;
     const check = validateImageFile(file);
     if (!check.ok) {
       this.uploadFeedback = { text: check.reason, isError: true };
@@ -1860,14 +1588,22 @@ export class BilikApp {
 
     try {
       const decoded = await this.decodeFile(file);
+      if (seq !== this.uploadSeq) {
+        decoded.close();
+        return;
+      }
       const photo = makePhotoSlot(decoded);
       const { state: next, replaced } = setSlotPhoto(this.state, slotIndex, photo);
+      this.evictFilteredCacheForSlot(replaced);
       disposePhotoSlot(replaced);
+      this.basePrintCache = null;
+      this.peekCacheKey = '';
       this.state = next;
       this.renderSlotTray();
       this.syncCameraUi();
       this.showToast(`Foto pada Slot ${slotIndex + 1} berhasil diganti.`);
     } catch (err) {
+      if (seq !== this.uploadSeq) return;
       const msg = err instanceof Error ? err.message : 'Gagal membaca file gambar.';
       this.uploadFeedback = { text: msg, isError: true };
       this.syncUploadFeedbackUi();
@@ -1875,7 +1611,7 @@ export class BilikApp {
     }
   }
 
-  // ==================== STEP 3: BINGKAI, FILTER, STIKER & UNDUH ====================
+  // ==================== STEP 3: BINGKAI, POSISI, FILTER, STIKER & UNDUH ====================
 
   private ensureFilterThumbnails(): Record<FilterId, string> {
     const firstPhoto = this.state.slots.find((s): s is PhotoSlot => s !== null);
@@ -1917,6 +1653,7 @@ export class BilikApp {
     const adj = getAdjacentTemplateIds(this.state.templateId);
     const canShare = canUseWebShareFiles();
     const stickerCount = this.state.stickers.length;
+    const fmtLabel = this.state.exportFormat === 'jpeg' ? 'JPG' : 'PNG';
 
     this.root.innerHTML = `
       <div class="bilik-shell bilik-shell--light bilik-view-enter">
@@ -1938,8 +1675,8 @@ export class BilikApp {
           <main class="editor-grid">
             <section class="preview-stage-card" aria-label="Pratinjau dan geser pilihan bingkai foto">
               <div class="preview-top-row">
-                <span class="preview-spec-pill">
-                  ${escapeHtml(layout.sizeLabel)} / PNG 300 DPI
+                <span class="preview-spec-pill" data-export-spec-pill>
+                  ${escapeHtml(layout.sizeLabel)} / ${fmtLabel} 300 DPI
                 </span>
                 <span class="preview-count-pill" data-carousel-counter>
                   ${adj.index + 1} / ${adj.total}
@@ -2007,7 +1744,7 @@ export class BilikApp {
               </p>
             </section>
 
-            <aside class="inspector-card" aria-label="Pengaturan bingkai, filter, dan stiker">
+            <aside class="inspector-card" aria-label="Pengaturan bingkai, posisi foto, filter, dan stiker">
               <div class="inspector-header">
                 <h1 class="inspector-title">Sesuaikan Bingkai</h1>
                 <div class="inspector-tabs" role="tablist" aria-label="Kategori penyesuaian">
@@ -2019,7 +1756,18 @@ export class BilikApp {
                     class="inspector-tab-btn"
                     data-editor-tab="frame"
                     aria-selected="${this.state.editorTab === 'frame'}"
+                    tabindex="${this.state.editorTab === 'frame' ? '0' : '-1'}"
                   >Bingkai</button>
+                  <button
+                    type="button"
+                    role="tab"
+                    id="tab-crop"
+                    aria-controls="inspector-tabpanel"
+                    class="inspector-tab-btn"
+                    data-editor-tab="crop"
+                    aria-selected="${this.state.editorTab === 'crop'}"
+                    tabindex="${this.state.editorTab === 'crop' ? '0' : '-1'}"
+                  >Posisi</button>
                   <button
                     type="button"
                     role="tab"
@@ -2028,6 +1776,7 @@ export class BilikApp {
                     class="inspector-tab-btn"
                     data-editor-tab="filter"
                     aria-selected="${this.state.editorTab === 'filter'}"
+                    tabindex="${this.state.editorTab === 'filter' ? '0' : '-1'}"
                   >Filter</button>
                   <button
                     type="button"
@@ -2037,6 +1786,7 @@ export class BilikApp {
                     class="inspector-tab-btn"
                     data-editor-tab="sticker"
                     aria-selected="${this.state.editorTab === 'sticker'}"
+                    tabindex="${this.state.editorTab === 'sticker' ? '0' : '-1'}"
                   >${stickerCount > 0 ? `Stiker (${stickerCount})` : 'Stiker'}</button>
                 </div>
               </div>
@@ -2049,9 +1799,34 @@ export class BilikApp {
               ></div>
 
               <div class="export-actions">
+                <div class="export-format-row" role="group" aria-label="Format file ekspor">
+                  <span class="export-format-label">Format Unduhan</span>
+                  <div class="export-format-switch">
+                    <button
+                      type="button"
+                      class="export-format-btn"
+                      data-export-format="png"
+                      aria-pressed="${this.state.exportFormat === 'png'}"
+                    >PNG</button>
+                    <button
+                      type="button"
+                      class="export-format-btn"
+                      data-export-format="jpeg"
+                      aria-pressed="${this.state.exportFormat === 'jpeg'}"
+                    >JPG</button>
+                  </div>
+                </div>
+
                 <button type="button" class="btn btn-primary" data-action="download-png">
-                  Unduh Hasil PNG (${layout.canvasWidth === 1200 ? '4R' : 'Strip'} / 300 DPI)
+                  Unduh Hasil ${fmtLabel} (${layout.canvasWidth === 1200 ? '4R' : 'Strip'} / 300 DPI)
                 </button>
+                ${
+                  layout.isDoubleStrip
+                    ? `<button type="button" class="btn btn-secondary" data-action="download-single-strip">
+                        Unduh 1 Strip Tunggal (600 x 1800)
+                      </button>`
+                    : ''
+                }
                 <div class="export-secondary-row">
                   <button type="button" class="btn btn-secondary" data-action="share-or-copy">
                     ${canShare ? 'Bagikan / Simpan Foto' : 'Salin Gambar'}
@@ -2073,13 +1848,45 @@ export class BilikApp {
     this.renderEditorTabPanel();
     this.scheduleCanvasRender();
 
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
+    if (typeof document !== 'undefined' && document.fonts?.ready && document.fonts.status !== 'loaded') {
       void document.fonts.ready.then(() => {
         if (this.state.step === 'editor') {
           this.basePrintCache = null;
+          this.peekCacheKey = '';
           this.scheduleCanvasRender();
         }
       });
+    }
+  }
+
+  private switchEditorTab(tab: EditorTab, moveFocus = false): void {
+    if (tab === this.state.editorTab) return;
+    this.editorSwapSourceIndex = null;
+    this.state = { ...this.state, editorTab: tab };
+    this.root.querySelectorAll<HTMLButtonElement>('[data-editor-tab]').forEach((el) => {
+      const isCurrent = el.dataset.editorTab === tab;
+      el.setAttribute('aria-selected', String(isCurrent));
+      el.tabIndex = isCurrent ? 0 : -1;
+      if (moveFocus && isCurrent) {
+        el.focus();
+      }
+    });
+    this.renderEditorTabPanel();
+  }
+
+  private syncExportFormatUi(): void {
+    const layout = getLayout(this.state.layoutId);
+    const fmtLabel = this.state.exportFormat === 'jpeg' ? 'JPG' : 'PNG';
+    this.root.querySelectorAll<HTMLButtonElement>('[data-export-format]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.exportFormat === this.state.exportFormat));
+    });
+    const dlBtn = this.root.querySelector<HTMLButtonElement>('[data-action="download-png"]');
+    if (dlBtn) {
+      dlBtn.textContent = `Unduh Hasil ${fmtLabel} (${layout.canvasWidth === 1200 ? '4R' : 'Strip'} / 300 DPI)`;
+    }
+    const specPill = this.root.querySelector<HTMLElement>('[data-export-spec-pill]');
+    if (specPill) {
+      specPill.textContent = `${layout.sizeLabel} / ${fmtLabel} 300 DPI`;
     }
   }
 
@@ -2106,8 +1913,14 @@ export class BilikApp {
     }
 
     if (this.state.editorTab === 'frame') {
+      const layout = getLayout(this.state.layoutId);
       const activeTemplate = getTemplate(this.state.templateId);
       const todayStamp = formatDateStamp();
+      const supportsCutGuide =
+        layout.isDoubleStrip &&
+        activeTemplate.style !== 'polka' &&
+        activeTemplate.style !== 'checker';
+
       panel.innerHTML = `
         <div>
           <p class="inspector-section-label">
@@ -2140,7 +1953,7 @@ export class BilikApp {
 
         <div style="margin-top: 16px;">
           <p class="inspector-section-label">
-            <span>Teks &amp; Cap Tanggal</span>
+            <span>Teks &amp; Tampilan Cetak</span>
           </p>
           <div class="ios-group">
             <label class="ios-row" for="bilik-title-input">
@@ -2168,6 +1981,25 @@ export class BilikApp {
                 <span class="ios-switch-thumb"></span>
               </button>
             </div>
+            ${
+              supportsCutGuide
+                ? `
+                  <div class="ios-row">
+                    <span class="ios-row-label">Garis Potong Tengah</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      class="ios-switch"
+                      data-action="toggle-cut-guide"
+                      aria-checked="${this.state.showCutGuide}"
+                      aria-label="Tampilkan garis putus-putus potong tengah 4R"
+                    >
+                      <span class="ios-switch-thumb"></span>
+                    </button>
+                  </div>
+                `
+                : ''
+            }
           </div>
         </div>
       `;
@@ -2193,6 +2025,199 @@ export class BilikApp {
           this.renderEditorTabPanel();
           this.scheduleCanvasRender();
         });
+
+      panel
+        .querySelector<HTMLButtonElement>('[data-action="toggle-cut-guide"]')
+        ?.addEventListener('click', () => {
+          this.state = { ...this.state, showCutGuide: !this.state.showCutGuide };
+          this.renderEditorTabPanel();
+          this.scheduleCanvasRender();
+        });
+
+      this.restoreFocusSelector(focusSel);
+      return;
+    }
+
+    if (this.state.editorTab === 'crop') {
+      const layout = getLayout(this.state.layoutId);
+      const slotIdx = Math.min(this.selectedCropSlotIndex, Math.max(0, this.state.slots.length - 1));
+      this.selectedCropSlotIndex = slotIdx;
+      const photo = this.state.slots[slotIdx] ?? null;
+      const layoutSlot = layout.slots.find((s) => s.sourceIndex === slotIdx) ?? layout.slots[0]!;
+      const cropX = photo?.cropX ?? 0;
+      const cropY = photo?.cropY ?? 0;
+      const slack = photo
+        ? getCoverCropSlack(
+            photo.image.width,
+            photo.image.height,
+            layoutSlot.width,
+            layoutSlot.height,
+          )
+        : { canPanX: false, canPanY: false };
+      const isSwapping = this.editorSwapSourceIndex === slotIdx;
+
+      panel.innerHTML = `
+        <div class="crop-panel">
+          <div>
+            <p class="inspector-section-label">
+              <span>${
+                this.editorSwapSourceIndex !== null
+                  ? `Pilih slot tujuan tukar (Slot ${this.editorSwapSourceIndex + 1})`
+                  : 'Pilih Foto untuk Diatur'
+              }</span>
+              <span class="inspector-section-value">Slot ${slotIdx + 1} / ${this.state.slots.length}</span>
+            </p>
+            <div class="crop-slot-grid">
+              ${this.state.slots
+                .map((slot, idx) => {
+                  const isSelected = idx === slotIdx;
+                  const isSource = idx === this.editorSwapSourceIndex;
+                  return `
+                    <button
+                      type="button"
+                      class="crop-slot-btn ${isSource ? 'crop-slot-btn--swap' : ''}"
+                      data-crop-slot="${idx}"
+                      aria-pressed="${isSelected}"
+                      aria-label="Pilih posisi foto Slot ${idx + 1}"
+                    >
+                      ${
+                        slot
+                          ? `<img class="crop-slot-img" src="${escapeHtml(slot.image.previewUrl)}" alt="Thumbnail slot ${idx + 1}" />`
+                          : ''
+                      }
+                      <span class="crop-slot-num">${idx + 1}</span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="sticker-editor-box">
+            ${
+              slack.canPanX
+                ? `
+                  <label class="range-row">
+                    <span>Kiri / Kanan</span>
+                    <input
+                      type="range"
+                      min="-1"
+                      max="1"
+                      step="0.02"
+                      value="${cropX}"
+                      data-crop-pan-x
+                      aria-label="Geser posisi crop horizontal Slot ${slotIdx + 1}"
+                    />
+                    <span class="range-val" data-crop-x-val>${Math.round(cropX * 100)}%</span>
+                  </label>
+                `
+                : ''
+            }
+            ${
+              slack.canPanY
+                ? `
+                  <label class="range-row">
+                    <span>Atas / Bawah</span>
+                    <input
+                      type="range"
+                      min="-1"
+                      max="1"
+                      step="0.02"
+                      value="${cropY}"
+                      data-crop-pan-y
+                      aria-label="Geser posisi crop vertikal Slot ${slotIdx + 1}"
+                    />
+                    <span class="range-val" data-crop-y-val>${Math.round(cropY * 100)}%</span>
+                  </label>
+                `
+                : ''
+            }
+            ${
+              !slack.canPanX && !slack.canPanY
+                ? `<p class="sticker-tip">Rasio foto pada Slot ${slotIdx + 1} sudah pas dengan ukuran bingkai, jadi tidak ada area yang terpotong.</p>`
+                : ''
+            }
+
+            <div class="sticker-actions-row">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-action="swap-editor-slot"
+                aria-pressed="${isSwapping}"
+              >${isSwapping ? 'Batal Tukar' : 'Tukar Urutan Slot'}</button>
+              ${
+                slack.canPanX || slack.canPanY
+                  ? `<button type="button" class="btn btn-secondary" data-action="reset-slot-crop" ${
+                      cropX === 0 && cropY === 0 ? 'disabled' : ''
+                    }>Reset Posisi</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+      `;
+
+      panel.querySelectorAll<HTMLButtonElement>('[data-crop-slot]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.cropSlot);
+          if (Number.isNaN(idx)) return;
+          if (this.editorSwapSourceIndex !== null) {
+            const source = this.editorSwapSourceIndex;
+            this.editorSwapSourceIndex = null;
+            if (source !== idx) {
+              this.state = swapSlotPhotos(this.state, source, idx);
+              this.selectedCropSlotIndex = idx;
+              this.basePrintCache = null;
+              this.peekCacheKey = '';
+              this.showToast(`Slot ${source + 1} dan Slot ${idx + 1} ditukar.`);
+              this.scheduleCanvasRender();
+            }
+            this.renderEditorTabPanel();
+            return;
+          }
+          this.selectedCropSlotIndex = idx;
+          this.renderEditorTabPanel();
+        });
+      });
+
+      const bindPanSlider = (selector: string, axis: 'cropX' | 'cropY', valSelector: string) => {
+        const slider = panel.querySelector<HTMLInputElement>(selector);
+        if (!slider) return;
+        slider.addEventListener('input', (e) => {
+          const val = Number((e.currentTarget as HTMLInputElement).value);
+          this.state = updateSlotCrop(this.state, slotIdx, { [axis]: val });
+          const valEl = panel.querySelector<HTMLElement>(valSelector);
+          if (valEl) valEl.textContent = `${Math.round(val * 100)}%`;
+          const resetBtn = panel.querySelector<HTMLButtonElement>('[data-action="reset-slot-crop"]');
+          const updated = this.state.slots[slotIdx];
+          if (resetBtn && updated) {
+            resetBtn.disabled = (updated.cropX ?? 0) === 0 && (updated.cropY ?? 0) === 0;
+          }
+          this.scheduleCanvasRender({ skipPeeks: true });
+        });
+        slider.addEventListener('change', () => {
+          this.scheduleCanvasRender({ skipPeeks: false });
+        });
+      };
+
+      bindPanSlider('[data-crop-pan-x]', 'cropX', '[data-crop-x-val]');
+      bindPanSlider('[data-crop-pan-y]', 'cropY', '[data-crop-y-val]');
+
+      panel
+        .querySelector<HTMLButtonElement>('[data-action="swap-editor-slot"]')
+        ?.addEventListener('click', () => {
+          this.editorSwapSourceIndex = this.editorSwapSourceIndex === slotIdx ? null : slotIdx;
+          this.renderEditorTabPanel();
+        });
+
+      panel
+        .querySelector<HTMLButtonElement>('[data-action="reset-slot-crop"]')
+        ?.addEventListener('click', () => {
+          this.state = updateSlotCrop(this.state, slotIdx, { cropX: 0, cropY: 0 });
+          this.renderEditorTabPanel();
+          this.scheduleCanvasRender();
+        });
+
       this.restoreFocusSelector(focusSel);
       return;
     }
@@ -2309,14 +2334,16 @@ export class BilikApp {
         </div>
 
         <div>
-          <p class="inspector-section-label"><span>Emoji Lain dari Keyboard</span></p>
+          <label class="inspector-section-label" for="bilik-custom-emoji">
+            <span>Emoji Lain dari Keyboard</span>
+          </label>
           <form class="custom-emoji-form" data-custom-sticker-form>
             <input
+              id="bilik-custom-emoji"
               type="text"
               class="custom-emoji-input"
               maxlength="12"
               placeholder="Ketik atau tempel emoji..."
-              aria-label="Masukkan emoji lain atau kata singkat"
               data-custom-sticker-input
             />
             <button type="submit" class="btn btn-secondary">Tambah</button>
@@ -2420,25 +2447,27 @@ export class BilikApp {
         this.scheduleCanvasRender();
       });
 
-    panel.querySelector<HTMLInputElement>('[data-sticker-scale]')?.addEventListener('input', (e) => {
+    const scaleInput = panel.querySelector<HTMLInputElement>('[data-sticker-scale]');
+    scaleInput?.addEventListener('input', (e) => {
       if (!this.state.selectedStickerId) return;
       const scale = Number((e.currentTarget as HTMLInputElement).value);
       this.state = updateSticker(this.state, this.state.selectedStickerId, { scale });
       const valEl = panel.querySelector<HTMLElement>('[data-scale-val]');
       if (valEl) valEl.textContent = `${scale.toFixed(1)}x`;
-      this.scheduleCanvasRender();
+      this.scheduleCanvasRender({ skipPeeks: true });
     });
+    scaleInput?.addEventListener('change', () => this.scheduleCanvasRender({ skipPeeks: false }));
 
-    panel
-      .querySelector<HTMLInputElement>('[data-sticker-rotate]')
-      ?.addEventListener('input', (e) => {
-        if (!this.state.selectedStickerId) return;
-        const rotation = Number((e.currentTarget as HTMLInputElement).value);
-        this.state = updateSticker(this.state, this.state.selectedStickerId, { rotation });
-        const valEl = panel.querySelector<HTMLElement>('[data-rotate-val]');
-        if (valEl) valEl.textContent = `${rotation}°`;
-        this.scheduleCanvasRender();
-      });
+    const rotateInput = panel.querySelector<HTMLInputElement>('[data-sticker-rotate]');
+    rotateInput?.addEventListener('input', (e) => {
+      if (!this.state.selectedStickerId) return;
+      const rotation = Number((e.currentTarget as HTMLInputElement).value);
+      this.state = updateSticker(this.state, this.state.selectedStickerId, { rotation });
+      const valEl = panel.querySelector<HTMLElement>('[data-rotate-val]');
+      if (valEl) valEl.textContent = `${rotation}°`;
+      this.scheduleCanvasRender({ skipPeeks: true });
+    });
+    rotateInput?.addEventListener('change', () => this.scheduleCanvasRender({ skipPeeks: false }));
 
     panel
       .querySelector<HTMLButtonElement>('[data-action="duplicate-sticker"]')
@@ -2489,15 +2518,13 @@ export class BilikApp {
     }
 
     if (this.state.editorTab === 'frame') {
-      const valueEl = this.root.querySelector<HTMLElement>('.inspector-section-value');
-      if (valueEl) valueEl.textContent = activeTpl.name;
-      this.root.querySelectorAll<HTMLButtonElement>('[data-template-id]').forEach((btn) => {
-        const isCurrent = btn.dataset.templateId === this.state.templateId;
-        btn.setAttribute('aria-pressed', String(isCurrent));
-        if (isCurrent && typeof btn.scrollIntoView === 'function') {
-          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
-      });
+      this.renderEditorTabPanel();
+      const activeBtn = this.root.querySelector<HTMLButtonElement>(
+        `[data-template-id="${this.state.templateId}"]`,
+      );
+      if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+        activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
   }
 
@@ -2509,7 +2536,6 @@ export class BilikApp {
     const activeSlot = this.root.querySelector<HTMLElement>('[data-carousel-active]');
     if (activeSlot && slideDir) {
       activeSlot.classList.remove('carousel-enter-left', 'carousel-enter-right');
-      // Force reflow so rapid swipes replay the crisp directional slide transition cleanly.
       void activeSlot.offsetWidth;
       activeSlot.classList.add(slideDir === 'right' ? 'carousel-enter-right' : 'carousel-enter-left');
     }
@@ -2529,7 +2555,7 @@ export class BilikApp {
     this.root.querySelectorAll<HTMLElement>('[data-carousel-peek]').forEach((el) => {
       const dir: -1 | 1 = el.dataset.carouselPeek === 'prev' ? -1 : 1;
       el.addEventListener('click', () => {
-        if (Date.now() < this.suppressPeekClickUntil) return;
+        if (this.gestures.isPeekClickSuppressed()) return;
         this.stepTemplate(dir);
       });
       el.addEventListener('keydown', (e) => {
@@ -2543,22 +2569,50 @@ export class BilikApp {
     this.root.querySelectorAll<HTMLButtonElement>('[data-editor-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tab = btn.dataset.editorTab as EditorTab | undefined;
-        if (!tab || tab === this.state.editorTab) return;
-        this.state = { ...this.state, editorTab: tab };
-        this.root.querySelectorAll<HTMLButtonElement>('[data-editor-tab]').forEach((el) => {
-          el.setAttribute('aria-selected', String(el.dataset.editorTab === tab));
-        });
-        this.renderEditorTabPanel();
+        if (tab) this.switchEditorTab(tab, false);
+      });
+      btn.addEventListener('keydown', (e) => {
+        const idx = EDITOR_TAB_ORDER.indexOf(this.state.editorTab);
+        if (idx === -1) return;
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          this.switchEditorTab(EDITOR_TAB_ORDER[(idx + 1) % EDITOR_TAB_ORDER.length]!, true);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this.switchEditorTab(
+            EDITOR_TAB_ORDER[(idx - 1 + EDITOR_TAB_ORDER.length) % EDITOR_TAB_ORDER.length]!,
+            true,
+          );
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          this.switchEditorTab(EDITOR_TAB_ORDER[0]!, true);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          this.switchEditorTab(EDITOR_TAB_ORDER[EDITOR_TAB_ORDER.length - 1]!, true);
+        }
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-export-format]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.dataset.exportFormat as ExportFormat | undefined;
+        if (!fmt || fmt === this.state.exportFormat) return;
+        this.state = { ...this.state, exportFormat: fmt };
+        this.syncExportFormatUi();
       });
     });
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="download-png"]')
-      ?.addEventListener('click', () => void this.handleExportPng('download'));
+      ?.addEventListener('click', () => void this.handleExportImage('download'));
+
+    this.root
+      .querySelector<HTMLButtonElement>('[data-action="download-single-strip"]')
+      ?.addEventListener('click', () => void this.handleExportImage('single-strip'));
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="share-or-copy"]')
-      ?.addEventListener('click', () => void this.handleExportPng('share'));
+      ?.addEventListener('click', () => void this.handleExportImage('share'));
 
     this.root
       .querySelector<HTMLButtonElement>('[data-action="new-session"]')
@@ -2567,327 +2621,23 @@ export class BilikApp {
     const carousel = this.root.querySelector<HTMLElement>('[data-frame-carousel]');
     const canvas = this.root.querySelector<HTMLCanvasElement>('[data-preview-canvas]');
     if (carousel && canvas) {
-      this.bindCarouselAndStickerPointers(carousel, canvas);
+      this.gestures.bind(carousel, canvas, {
+        getState: () => this.state,
+        setState: (next) => {
+          this.state = next;
+        },
+        stepTemplate: (delta) => this.stepTemplate(delta),
+        renderEditorTabPanel: () => this.renderEditorTabPanel(),
+        scheduleCanvasRender: (opts) => this.scheduleCanvasRender(opts),
+      });
     }
   }
 
-  private bindCarouselAndStickerPointers(carousel: HTMLElement, canvas: HTMLCanvasElement): void {
-    const track = carousel.querySelector<HTMLElement>('[data-carousel-track]');
-    this.clearCarouselGestureState();
-
-    const getNormalizedPosFromClient = (
-      clientX: number,
-      clientY: number,
-    ): { nx: number; ny: number } | null => {
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return null;
-      return {
-        nx: (clientX - rect.left) / rect.width,
-        ny: (clientY - rect.top) / rect.height,
-      };
-    };
-
-    const hitTestStickerAt = (clientX: number, clientY: number) => {
-      if (this.state.stickers.length === 0) return null;
-      const pos = getNormalizedPosFromClient(clientX, clientY);
-      if (!pos) return null;
-      const layout = getLayout(this.state.layoutId);
-      const hit = hitTestStickerInstance(
-        this.state.stickers,
-        layout,
-        pos.nx,
-        pos.ny,
-        this.state.mirrorStickersOnTwin,
-      );
-      return hit ? { hit, pos } : null;
-    };
-
-    const resetTrackOffset = () => {
-      if (!track) return;
-      track.classList.remove('frame-carousel-track--dragging');
-      track.style.transform = '';
-    };
-
-    // 1. Two-finger laptop trackpad horizontal swipe (and Shift + mouse wheel) anywhere over the preview stage.
-    const wheelTarget = carousel.closest<HTMLElement>('.preview-stage-card') ?? carousel;
-    let wheelAccumX = 0;
-    let wheelLockedUntil = 0;
-
-    wheelTarget.addEventListener(
-      'wheel',
-      (e) => {
-        const absX = Math.abs(e.deltaX);
-        const absY = Math.abs(e.deltaY);
-        let rawDelta = 0;
-        if (absX > absY && absX > 0) {
-          rawDelta = e.deltaX;
-        } else if (e.shiftKey && absY > 0) {
-          rawDelta = e.deltaY;
-        } else {
-          return;
-        }
-
-        // Prevent accidental browser Back/Forward history navigation on horizontal trackpad swipes.
-        e.preventDefault();
-
-        const unitScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
-        const delta = rawDelta * unitScale;
-
-        if (this.wheelResetTimer !== null) {
-          window.clearTimeout(this.wheelResetTimer);
-        }
-        this.wheelResetTimer = window.setTimeout(() => {
-          wheelAccumX = 0;
-          this.wheelResetTimer = null;
-          if (!this.swipeState?.active && !this.touchSwipeState?.active) {
-            resetTrackOffset();
-          }
-        }, 160);
-
-        const now = Date.now();
-        if (now < wheelLockedUntil) {
-          return;
-        }
-
-        wheelAccumX += delta;
-
-        if (track) {
-          const previewShift = Math.max(-72, Math.min(72, -wheelAccumX * 0.65));
-          track.classList.add('frame-carousel-track--dragging');
-          track.style.transform = `translate3d(${previewShift}px, 0, 0)`;
-        }
-
-        if (Math.abs(wheelAccumX) >= 46) {
-          const stepDir: -1 | 1 = wheelAccumX > 0 ? 1 : -1;
-          wheelAccumX = 0;
-          // Gate trackpad inertial coasting so one deliberate flick advances cleanly by one frame.
-          wheelLockedUntil = now + 320;
-          resetTrackOffset();
-          this.stepTemplate(stepDir);
-        }
-      },
-      { passive: false },
-    );
-
-    // 2. Native mobile 1-finger touch swipe (reliable on iOS Safari & Android while keeping vertical page scroll).
-    carousel.addEventListener(
-      'touchstart',
-      (e) => {
-        if (e.touches.length !== 1 || this.dragState) return;
-        const touch = e.touches[0];
-        if (!touch) return;
-
-        // Yield to sticker dragging when finger lands directly on a sticker inside the active canvas.
-        if (e.target === canvas && hitTestStickerAt(touch.clientX, touch.clientY)) {
-          return;
-        }
-
-        this.touchSwipeState = {
-          touchId: touch.identifier,
-          startX: touch.clientX,
-          startY: touch.clientY,
-          startTime: Date.now(),
-          active: false,
-          dx: 0,
-        };
-      },
-      { passive: true },
-    );
-
-    carousel.addEventListener(
-      'touchmove',
-      (e) => {
-        const swipe = this.touchSwipeState;
-        if (!swipe) return;
-        const touch = Array.from(e.touches).find((t) => t.identifier === swipe.touchId);
-        if (!touch) return;
-
-        const dx = touch.clientX - swipe.startX;
-        const dy = touch.clientY - swipe.startY;
-
-        if (!swipe.active) {
-          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-          if (Math.abs(dy) > Math.abs(dx)) {
-            // Vertical scroll intent: release immediately so the page scrolls naturally.
-            this.touchSwipeState = null;
-            return;
-          }
-          swipe.active = true;
-          track?.classList.add('frame-carousel-track--dragging');
-        }
-
-        // Horizontal gesture locked: prevent iOS rubber-band drift and edge-back hijack.
-        e.preventDefault();
-        swipe.dx = Math.max(-180, Math.min(180, dx));
-        if (track) {
-          track.style.transform = `translate3d(${swipe.dx}px, 0, 0)`;
-        }
-      },
-      { passive: false },
-    );
-
-    const finishTouchSwipe = (e: TouchEvent) => {
-      const swipe = this.touchSwipeState;
-      if (!swipe) return;
-      const matched = Array.from(e.changedTouches).find((t) => t.identifier === swipe.touchId);
-      if (!matched) return;
-
-      this.touchSwipeState = null;
-      resetTrackOffset();
-
-      if (e.type === 'touchcancel' || !swipe.active) return;
-
-      const elapsed = Math.max(1, Date.now() - swipe.startTime);
-      const isQuickFlick = Math.abs(swipe.dx) > 20 && elapsed < 240;
-      const passedThreshold = Math.abs(swipe.dx) > 34 || isQuickFlick;
-
-      if (passedThreshold) {
-        this.suppressPeekClickUntil = Date.now() + 350;
-        this.stepTemplate(swipe.dx < 0 ? 1 : -1);
-      }
-    };
-
-    carousel.addEventListener('touchend', finishTouchSwipe, { passive: true });
-    carousel.addEventListener('touchcancel', finishTouchSwipe, { passive: true });
-
-    // 3. Pointer events for sticker dragging (all pointer types) and mouse/pen horizontal drag swipe.
-    carousel.addEventListener('pointerdown', (e) => {
-      const targetEl = e.target as HTMLElement | null;
-
-      // Priority 1: if user pressed directly on a sticker inside the active canvas, drag the sticker.
-      if (targetEl === canvas && this.state.stickers.length > 0) {
-        const stickerHit = hitTestStickerAt(e.clientX, e.clientY);
-        if (stickerHit) {
-          const { hit, pos } = stickerHit;
-          const item = hit.item;
-          this.state = { ...this.state, selectedStickerId: item.id };
-          this.dragState = {
-            stickerId: item.id,
-            pointerId: e.pointerId,
-            startItemNx: item.nx,
-            startItemNy: item.ny,
-            startPointerNx: pos.nx,
-            startPointerNy: pos.ny,
-          };
-          canvas.classList.add('preview-canvas--dragging');
-          if (typeof carousel.setPointerCapture === 'function') {
-            try {
-              carousel.setPointerCapture(e.pointerId);
-            } catch {
-              // Ignore synthetic events in tests.
-            }
-          }
-          if (this.state.editorTab === 'sticker') {
-            this.renderEditorTabPanel();
-          }
-          this.scheduleCanvasRender();
-          return;
-        }
-      }
-
-      // Touch carousel swipes are owned by native Touch Events above so mobile never double-fires.
-      if (e.pointerType === 'touch') return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-
-      // Priority 2: horizontal pointer drag anywhere across the carousel (including peeking frames).
-      this.swipeState = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        startTime: Date.now(),
-        active: false,
-        dx: 0,
-      };
-    });
-
-    carousel.addEventListener('pointermove', (e) => {
-      if (this.dragState && this.dragState.pointerId === e.pointerId) {
-        const pos = getNormalizedPosFromClient(e.clientX, e.clientY);
-        if (!pos) return;
-        this.state = updateSticker(this.state, this.dragState.stickerId, {
-          nx: this.dragState.startItemNx + (pos.nx - this.dragState.startPointerNx),
-          ny: this.dragState.startItemNy + (pos.ny - this.dragState.startPointerNy),
-        });
-        this.scheduleCanvasRender();
-        return;
-      }
-
-      if (!this.swipeState || this.swipeState.pointerId !== e.pointerId) return;
-      const dx = e.clientX - this.swipeState.startX;
-      const dy = e.clientY - this.swipeState.startY;
-
-      if (!this.swipeState.active) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (Math.abs(dy) > Math.abs(dx)) {
-          this.swipeState = null;
-          return;
-        }
-        this.swipeState.active = true;
-        track?.classList.add('frame-carousel-track--dragging');
-        if (typeof carousel.setPointerCapture === 'function') {
-          try {
-            carousel.setPointerCapture(e.pointerId);
-          } catch {
-            // Ignore synthetic events.
-          }
-        }
-      }
-
-      this.swipeState.dx = Math.max(-180, Math.min(180, dx));
-      if (track) {
-        track.style.transform = `translate3d(${this.swipeState.dx}px, 0, 0)`;
-      }
-    });
-
-    const finishGesture = (e: PointerEvent) => {
-      if (this.dragState && this.dragState.pointerId === e.pointerId) {
-        this.dragState = null;
-        canvas.classList.remove('preview-canvas--dragging');
-        if (typeof carousel.releasePointerCapture === 'function') {
-          try {
-            carousel.releasePointerCapture(e.pointerId);
-          } catch {
-            // Pointer already released.
-          }
-        }
-        return;
-      }
-
-      if (!this.swipeState || this.swipeState.pointerId !== e.pointerId) return;
-      const swipe = this.swipeState;
-      this.swipeState = null;
-      resetTrackOffset();
-
-      if (typeof carousel.releasePointerCapture === 'function') {
-        try {
-          carousel.releasePointerCapture(e.pointerId);
-        } catch {
-          // Ignore if not captured.
-        }
-      }
-
-      const elapsed = Math.max(1, Date.now() - swipe.startTime);
-      const isQuickFlick = Math.abs(swipe.dx) > 20 && elapsed < 240;
-      const passedThreshold = Math.abs(swipe.dx) > 34 || isQuickFlick;
-
-      if (swipe.active && passedThreshold) {
-        this.suppressPeekClickUntil = Date.now() + 350;
-        this.stepTemplate(swipe.dx < 0 ? 1 : -1);
-      } else if (!swipe.active && this.state.selectedStickerId !== null) {
-        // Simple tap on empty canvas area deselects any active sticker.
-        this.state = { ...this.state, selectedStickerId: null };
-        if (this.state.editorTab === 'sticker') this.renderEditorTabPanel();
-        this.scheduleCanvasRender();
-      }
-    };
-
-    carousel.addEventListener('pointerup', finishGesture);
-    carousel.addEventListener('pointercancel', finishGesture);
-  }
-
-  private getBasePrintCanvas(dateText: string | null): HTMLCanvasElement {
-    const slotKey = this.state.slots.map((s) => s?.id ?? '').join(',');
-    const key = `${this.state.layoutId}|${this.state.templateId}|${this.state.filterId}|${slotKey}|${this.state.title}|${dateText ?? ''}`;
+  private getBasePrintCanvas(dateText: string | null, showCutGuide = this.state.showCutGuide): HTMLCanvasElement {
+    const slotKey = this.state.slots
+      .map((s) => (s ? `${s.id}:${(s.cropX ?? 0).toFixed(2)},${(s.cropY ?? 0).toFixed(2)}` : ''))
+      .join('|');
+    const key = `${this.state.layoutId}|${this.state.templateId}|${this.state.filterId}|${slotKey}|${this.state.title}|${dateText ?? ''}|${showCutGuide ? 1 : 0}`;
     if (this.basePrintCache && this.basePrintCache.key === key) {
       return this.basePrintCache.canvas;
     }
@@ -2900,16 +2650,24 @@ export class BilikApp {
       slots: this.state.slots,
       title: this.state.title,
       dateText,
+      showCutGuide,
       filteredSlotCache: this.filteredSlotCache,
     });
     this.basePrintCache = { key, canvas: baseCanvas };
     return baseCanvas;
   }
 
-  private scheduleCanvasRender(): void {
+  private scheduleCanvasRender(options?: { readonly skipPeeks?: boolean }): void {
+    if (!options?.skipPeeks) {
+      this.pendingNeedsPeekRender = true;
+    }
     if (this.rafRenderId !== null) return;
+
     const renderNow = () => {
       this.rafRenderId = null;
+      const shouldRenderPeeks = this.pendingNeedsPeekRender;
+      this.pendingNeedsPeekRender = false;
+
       const canvas = this.root.querySelector<HTMLCanvasElement>('[data-preview-canvas]');
       if (!canvas || this.state.step !== 'editor') return;
       const dateText = this.state.showDate ? formatDateStamp() : null;
@@ -2920,6 +2678,7 @@ export class BilikApp {
         slots: this.state.slots,
         title: this.state.title,
         dateText,
+        showCutGuide: this.state.showCutGuide,
         stickers: this.state.stickers,
         mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
         filteredSlotCache: this.filteredSlotCache,
@@ -2936,7 +2695,15 @@ export class BilikApp {
         baseCanvas,
       );
 
-      // Paint lightweight peeking prev & next frames so users see live results as they swipe!
+      if (!shouldRenderPeeks) return;
+
+      const stickerSig = this.state.stickers
+        .map((s) => `${s.id}:${s.nx.toFixed(2)},${s.ny.toFixed(2)},${s.scale.toFixed(2)},${s.rotation}`)
+        .join(';');
+      const nextPeekKey = `${this.basePrintCache?.key ?? ''}|${this.state.mirrorStickersOnTwin ? 1 : 0}|${stickerSig}`;
+      if (nextPeekKey === this.peekCacheKey) return;
+      this.peekCacheKey = nextPeekKey;
+
       const adj = getAdjacentTemplateIds(this.state.templateId);
       const prevCanvas = this.root.querySelector<HTMLCanvasElement>('[data-carousel-prev]');
       if (prevCanvas) {
@@ -2964,30 +2731,36 @@ export class BilikApp {
   }
 
   private setExportButtonsBusy(busy: boolean): void {
-    const dlBtn = this.root.querySelector<HTMLButtonElement>('[data-action="download-png"]');
-    const shareBtn = this.root.querySelector<HTMLButtonElement>('[data-action="share-or-copy"]');
-    if (dlBtn) {
-      dlBtn.disabled = busy;
-      dlBtn.setAttribute('aria-busy', String(busy));
-    }
-    if (shareBtn) {
-      shareBtn.disabled = busy;
-      shareBtn.setAttribute('aria-busy', String(busy));
+    for (const sel of [
+      '[data-action="download-png"]',
+      '[data-action="download-single-strip"]',
+      '[data-action="share-or-copy"]',
+    ]) {
+      const btn = this.root.querySelector<HTMLButtonElement>(sel);
+      if (btn) {
+        btn.disabled = busy;
+        btn.setAttribute('aria-busy', String(busy));
+      }
     }
   }
 
-  private async handleExportPng(action: 'download' | 'share'): Promise<void> {
+  private async handleExportImage(action: 'download' | 'share' | 'single-strip'): Promise<void> {
     if (this.isExporting) return;
     this.isExporting = true;
     this.setExportButtonsBusy(true);
 
     try {
+      const layout = getLayout(this.state.layoutId);
+      const format = this.state.exportFormat;
+      const mimeType: 'image/png' | 'image/jpeg' = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+      const fmtLabel = format === 'jpeg' ? 'JPG' : 'PNG';
       const dateText = this.state.showDate ? formatDateStamp() : null;
-      const filename = buildExportFilename(this.state.layoutId);
+      const suffix = action === 'single-strip' ? 'strip' : '';
+      const filename = buildExportFilename(this.state.layoutId, new Date(), format, suffix);
 
-      // Build PNG synchronously off cached base printout so Safari user-gesture stays fresh.
-      const buildBlob = async (): Promise<Blob> => {
-        const baseCanvas = this.getBasePrintCanvas(dateText);
+      const renderExportCanvas = (forceNoCutGuide: boolean): HTMLCanvasElement => {
+        const showCutGuide = forceNoCutGuide ? false : this.state.showCutGuide;
+        const baseCanvas = this.getBasePrintCanvas(dateText, showCutGuide);
         const exportCanvas = document.createElement('canvas');
         renderStripToCanvas(
           exportCanvas,
@@ -2998,6 +2771,7 @@ export class BilikApp {
             slots: this.state.slots,
             title: this.state.title,
             dateText,
+            showCutGuide,
             stickers: this.state.stickers,
             selectedStickerId: null,
             mirrorStickersOnTwin: this.state.mirrorStickersOnTwin,
@@ -3005,18 +2779,36 @@ export class BilikApp {
           },
           baseCanvas,
         );
-        return canvasToPngBlob(exportCanvas);
+        return action === 'single-strip'
+          ? renderSingleStripSlice(exportCanvas, layout)
+          : exportCanvas;
       };
 
-      if (action === 'download') {
-        const blob = await buildBlob();
+      const buildBlob = async (targetFormat: ExportFormat = format): Promise<Blob> => {
+        const canvas = renderExportCanvas(action === 'single-strip');
+        return targetFormat === 'png'
+          ? canvasToPngBlob(canvas)
+          : canvasToImageBlob(canvas, 'jpeg');
+      };
+
+      if (action === 'download' || action === 'single-strip') {
+        const blob = await buildBlob(format);
         downloadBlob(blob, filename);
-        this.showToast(`PNG 300 DPI tersimpan (${filename}).`);
+        this.showToast(
+          action === 'single-strip'
+            ? `1 Strip ${fmtLabel} (600 x 1800) tersimpan (${filename}).`
+            : `${fmtLabel} 300 DPI tersimpan (${filename}).`,
+        );
         return;
       }
 
-      const blobPromise = buildBlob();
-      const outcome = await shareOrCopyPng(blobPromise, filename);
+      const blobPromise = buildBlob(format);
+      const outcome = await shareOrCopyImage(
+        blobPromise,
+        filename,
+        mimeType,
+        format === 'jpeg' ? () => buildBlob('png') : undefined,
+      );
       if (outcome === 'shared') {
         this.showToast('Berhasil dibagikan. Pilih Save Image untuk menyimpan ke Galeri.');
       } else if (outcome === 'copied') {
@@ -3026,10 +2818,10 @@ export class BilikApp {
       } else {
         const blob = await blobPromise;
         downloadBlob(blob, filename);
-        this.showToast('Browser tidak mendukung salin/bagi langsung; PNG langsung diunduh.');
+        this.showToast(`Browser tidak mendukung salin/bagi langsung; ${fmtLabel} langsung diunduh.`);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal mengekspor gambar PNG.';
+      const msg = err instanceof Error ? err.message : 'Gagal mengekspor gambar.';
       this.showToast(msg);
     } finally {
       this.isExporting = false;
@@ -3061,10 +2853,16 @@ export class BilikApp {
       if (this.state.step === 'capture' && this.isSessionRunning) {
         this.cancelRunningSession();
         this.showToast('Sesi foto otomatis dibatalkan.');
+      } else if (this.state.step === 'capture' && this.swapSourceSlotIndex !== null) {
+        this.swapSourceSlotIndex = null;
+        this.renderSlotTray();
+      } else if (this.state.step === 'editor' && this.editorSwapSourceIndex !== null) {
+        this.editorSwapSourceIndex = null;
+        if (this.state.editorTab === 'crop') this.renderEditorTabPanel();
       } else if (this.state.step === 'editor' && this.state.selectedStickerId) {
         this.state = { ...this.state, selectedStickerId: null };
         if (this.state.editorTab === 'sticker') this.renderEditorTabPanel();
-        this.scheduleCanvasRender();
+        this.scheduleCanvasRender({ skipPeeks: true });
       }
       return;
     }
@@ -3073,7 +2871,6 @@ export class BilikApp {
       return;
     }
 
-    // When no sticker is selected on Step 3, ArrowLeft / ArrowRight slide cleanly between frames.
     if (!this.state.selectedStickerId) {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -3092,19 +2889,19 @@ export class BilikApp {
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       this.state = updateSticker(this.state, selected.id, { nx: selected.nx - delta });
-      this.scheduleCanvasRender();
+      this.scheduleCanvasRender({ skipPeeks: true });
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       this.state = updateSticker(this.state, selected.id, { nx: selected.nx + delta });
-      this.scheduleCanvasRender();
+      this.scheduleCanvasRender({ skipPeeks: true });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       this.state = updateSticker(this.state, selected.id, { ny: selected.ny - delta });
-      this.scheduleCanvasRender();
+      this.scheduleCanvasRender({ skipPeeks: true });
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       this.state = updateSticker(this.state, selected.id, { ny: selected.ny + delta });
-      this.scheduleCanvasRender();
+      this.scheduleCanvasRender({ skipPeeks: true });
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       this.state = removeSticker(this.state, selected.id);
