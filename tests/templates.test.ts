@@ -68,21 +68,21 @@ function createRecordingContext(): { ctx: CanvasRenderingContext2D; calls: MockC
 describe('16 procedural Canvas 2D frame templates', () => {
   it('registers all 16 distinct frame templates in catalog order', () => {
     expect(TEMPLATES.map((t) => t.id)).toEqual([
-      'box-polka',
-      'receipt-thermal',
-      'y2k-aura',
-      'film-35mm',
-      'vhs-camcorder',
-      'retro-os',
-      'comic-pop',
-      'magazine-cover',
+      'love-letter',
       'coquette-lace',
       'scrapbook-tape',
-      'gingham-matcha',
+      'y2k-aura',
+      'film-35mm',
+      'bakery-ticket',
+      'kiss-cherries',
+      'comic-pop',
+      'pressed-garden',
+      'magazine-cover',
+      'retro-os',
+      'receipt-thermal',
       'arcade-neon',
       'denim-rivets',
       'diner-checker',
-      'vinyl-sleeve',
       'tarot-night',
     ]);
   });
@@ -168,13 +168,19 @@ describe('16 procedural Canvas 2D frame templates', () => {
     expect(rightMoonX - 300).toBeGreaterThan(150);
   });
 
-  it('clips arched cameo photo windows on coquette-lace and tarot-night', () => {
+  it('clips arched cameo and ticket-notch photo windows across shaped templates', () => {
     const singleLayout = LAYOUTS[2]!;
     for (const id of ['coquette-lace', 'tarot-night'] as const) {
       const { ctx, calls } = createRecordingContext();
       applySlotClip(ctx, singleLayout.slots[0]!, getTemplate(id));
       expect(calls.some((c) => c.op === 'clip')).toBe(true);
       expect(calls.some((c) => c.op === 'roundRect')).toBe(true);
+    }
+    for (const id of ['bakery-ticket', 'receipt-thermal'] as const) {
+      const { ctx, calls } = createRecordingContext();
+      applySlotClip(ctx, singleLayout.slots[0]!, getTemplate(id));
+      expect(calls.some((c) => c.op === 'clip')).toBe(true);
+      expect(calls.some((c) => c.op === 'arc')).toBe(true);
     }
   });
 });

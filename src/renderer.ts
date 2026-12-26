@@ -296,7 +296,7 @@ export function renderFilterThumbnail(
   return canvas.toDataURL('image/jpeg', 0.86);
 }
 
-// Procedural warm-curtain demo poses for Step 1 previews so no private photos ship in the repo.
+// Procedural studio photobox demo poses (alternating couple & solo moods) so no private photos ship in the repo.
 function createDemoPoseCanvas(seed: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 240;
@@ -304,51 +304,124 @@ function createDemoPoseCanvas(seed: number): HTMLCanvasElement {
   const ctx = c.getContext('2d');
   if (!ctx) return c;
 
-  // Classic red velvet photobox curtain backdrop.
+  // Varied warm studio curtain backdrops per pose
+  const palettes: readonly [string, string, string][] = [
+    ['#8C1D30', '#BA2F45', '#6E1322'],
+    ['#C95D72', '#E28296', '#9D3B50'],
+    ['#3B4C7A', '#566DA6', '#273459'],
+    ['#A8442E', '#D1674E', '#7D2C1B'],
+  ];
+  const [c0, c1, c2] = palettes[(seed - 1) % palettes.length]!;
   const bg = ctx.createLinearGradient(0, 0, 240, 0);
-  const hues = ['#7B1622', '#A61E2E', '#6E131D', '#B62638', '#781420'];
-  bg.addColorStop(0, hues[0]!);
-  bg.addColorStop(0.28, hues[1]!);
-  bg.addColorStop(0.55, hues[2]!);
-  bg.addColorStop(0.8, hues[3]!);
-  bg.addColorStop(1, hues[4]!);
+  bg.addColorStop(0, c0);
+  bg.addColorStop(0.28, c1);
+  bg.addColorStop(0.55, c2);
+  bg.addColorStop(0.8, c1);
+  bg.addColorStop(1, c0);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 240, 180);
 
-  // Subtle curtain vertical folds.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-  for (let x = 18; x < 240; x += 36) {
+  // Soft curtain drapery folds
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+  for (let x = 16; x < 240; x += 34) {
     ctx.fillRect(x, 0, 10, 180);
   }
+  ctx.fillStyle = 'rgba(255, 245, 232, 0.08)';
+  for (let x = 26; x < 240; x += 34) {
+    ctx.fillRect(x, 0, 6, 180);
+  }
 
-  // Stylized warm studio portrait silhouettes (two friends in playful poses).
-  const shift = (seed % 4) * 5 - 7;
-  const drawPerson = (px: number, py: number, headR: number, shirt: string, tilt: number) => {
+  const drawStylizedPerson = (
+    px: number,
+    py: number,
+    headR: number,
+    shirt: string,
+    hair: string,
+    longHair: boolean,
+    tilt: number,
+    wink: boolean,
+  ) => {
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(tilt);
+
+    // Back hair for long hairstyle
+    if (longHair) {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.ellipse(0, headR * 0.55, headR * 1.24, headR * 1.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shoulders & sweater
     ctx.fillStyle = shirt;
     ctx.beginPath();
-    ctx.ellipse(0, headR * 2.1, headR * 1.45, headR * 1.75, 0, Math.PI, 0);
+    ctx.ellipse(0, headR * 2.15, headR * 1.5, headR * 1.72, 0, Math.PI, 0);
     ctx.fill();
-    ctx.fillStyle = '#F2D2B8';
+    // Crisp collar highlight
+    ctx.fillStyle = 'rgba(255, 250, 244, 0.82)';
+    ctx.beginPath();
+    ctx.arc(0, headR * 0.96, headR * 0.42, 0, Math.PI);
+    ctx.fill();
+
+    // Neck & head
+    ctx.fillStyle = '#E8BE9E';
+    ctx.fillRect(-headR * 0.28, headR * 0.65, headR * 0.56, headR * 0.45);
+    ctx.fillStyle = '#F6D5BC';
     ctx.beginPath();
     ctx.arc(0, 0, headR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#241B18';
+
+    // Rosy studio blush
+    ctx.fillStyle = 'rgba(232, 102, 122, 0.34)';
     ctx.beginPath();
-    ctx.arc(0, -headR * 0.16, headR * 1.04, Math.PI * 1.02, Math.PI * 1.98);
+    ctx.ellipse(-headR * 0.44, headR * 0.2, headR * 0.22, headR * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(headR * 0.44, headR * 0.2, headR * 0.22, headR * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Minimal playful expression (eyes + smile)
+    ctx.fillStyle = '#2A1D19';
+    ctx.strokeStyle = '#2A1D19';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-headR * 0.32, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    if (wink) {
+      ctx.beginPath();
+      ctx.arc(headR * 0.32, 0, 4, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(headR * 0.32, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(0, headR * 0.22, headR * 0.22, 0.18 * Math.PI, 0.82 * Math.PI);
+    ctx.stroke();
+
+    // Hair bangs / crown
+    ctx.fillStyle = hair;
+    ctx.beginPath();
+    ctx.arc(0, -headR * 0.18, headR * 1.05, Math.PI * 0.98, Math.PI * 2.02);
     ctx.fill();
     ctx.restore();
   };
 
-  drawPerson(86 + shift, 92, 24, '#1F1E22', -0.08 + (seed % 2) * 0.12);
-  drawPerson(152 - shift, 88, 25, '#2E3A47', 0.08 - (seed % 3) * 0.06);
+  // Mix couple poses (seeds 1,2,4,5,7,8) and solo center poses (seeds 3,6)
+  if (seed % 3 === 0) {
+    drawStylizedPerson(120, 88, 29, '#F2E7D8', '#2C201C', true, (seed % 2 === 0 ? -1 : 1) * 0.08, true);
+  } else {
+    const lean = seed % 2 === 0 ? 0.1 : -0.08;
+    drawStylizedPerson(86, 94, 24, '#242429', '#251C19', true, lean, seed % 4 === 1);
+    drawStylizedPerson(152, 88, 25, '#F4E5D2', '#2E231F', false, -lean * 0.85, false);
+  }
 
-  // Subtle direct flash highlight in center.
-  const flash = ctx.createRadialGradient(120, 82, 12, 120, 90, 130);
-  flash.addColorStop(0, 'rgba(255, 246, 232, 0.22)');
-  flash.addColorStop(1, 'rgba(12, 6, 8, 0.34)');
+  // Warm direct photobox flash glow + subtle vignette
+  const flash = ctx.createRadialGradient(120, 78, 12, 120, 90, 136);
+  flash.addColorStop(0, 'rgba(255, 248, 236, 0.28)');
+  flash.addColorStop(0.65, 'rgba(255, 232, 212, 0.04)');
+  flash.addColorStop(1, 'rgba(14, 6, 10, 0.32)');
   ctx.fillStyle = flash;
   ctx.fillRect(0, 0, 240, 180);
 

@@ -66,8 +66,8 @@ type CameraUiState =
   | { readonly status: 'error'; readonly title: string; readonly message: string };
 
 const DEMO_TEMPLATE_BY_LAYOUT: Record<LayoutId, TemplateId> = {
-  'double-8': 'box-polka',
-  'double-4-twin': 'receipt-thermal',
+  'double-8': 'love-letter',
+  'double-4-twin': 'kiss-cherries',
   'single-4': 'film-35mm',
   'single-3': 'y2k-aura',
   'grid-2x2': 'magazine-cover',
@@ -136,7 +136,7 @@ export class BilikApp {
   private peekCacheKey = '';
   private landingCleanup: (() => void) | null = null;
   private landingViewState: LandingViewState = {
-    templateId: 'receipt-thermal',
+    templateId: 'love-letter',
     layoutId: 'double-8',
     motionPaused: false,
   };
@@ -1918,7 +1918,7 @@ export class BilikApp {
       const todayStamp = formatDateStamp();
       const supportsCutGuide =
         layout.isDoubleStrip &&
-        activeTemplate.style !== 'polka' &&
+        activeTemplate.style !== 'comic' &&
         activeTemplate.style !== 'checker';
 
       panel.innerHTML = `
